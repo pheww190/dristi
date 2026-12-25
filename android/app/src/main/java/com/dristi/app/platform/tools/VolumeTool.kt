@@ -2,9 +2,10 @@ package com.dristi.app.platform.tools
 
 import android.content.Context
 import android.media.AudioManager
-import com.dristi.app.core.error.DristiError
+import com.dristi.app.core.error.AppError
 import com.dristi.app.domain.tools.SpecialAccess
 import com.dristi.app.domain.tools.Tool
+import com.dristi.app.domain.tools.ToolPermissions
 import com.dristi.app.domain.tools.ToolResult
 import com.dristi.app.domain.tools.schema.JsonSchema
 import kotlinx.serialization.json.JsonObject
@@ -15,6 +16,7 @@ import kotlin.math.roundToInt
 
 class VolumeTool(private val context: Context) : Tool {
     override val name = "set_volume"
+    override val permissionId = ToolPermissions.SYSTEM_VOLUME
     override val description = "Sets the device volume level (0-100%) for a specific audio stream."
     override val permission: String? = null
     override val specialAccess = SpecialAccess.NONE
@@ -35,17 +37,17 @@ class VolumeTool(private val context: Context) : Tool {
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val streamName = (args["stream"] as? JsonPrimitive)?.contentOrNull?.lowercase()
-            ?: return ToolResult.Failure(DristiError.InvalidArguments(name, "Missing string 'stream'"))
+            ?: return ToolResult.Failure(AppError.InvalidArguments(name, "Missing string 'stream'"))
         val levelPercent = (args["level"] as? JsonPrimitive)?.intOrNull
-            ?: return ToolResult.Failure(DristiError.InvalidArguments(name, "Missing integer 'level'"))
+            ?: return ToolResult.Failure(AppError.InvalidArguments(name, "Missing integer 'level'"))
 
         val streamType = STREAMS[streamName]
             ?: return ToolResult.Failure(
-                DristiError.InvalidArguments(name, "Unsupported stream '$streamName'"),
+                AppError.InvalidArguments(name, "Unsupported stream '$streamName'"),
             )
 
         val audioManager = context.getSystemService(AudioManager::class.java)
-            ?: return ToolResult.Failure(DristiError.ToolFailed(name, "AudioManager unavailable"))
+            ?: return ToolResult.Failure(AppError.ToolFailed(name, "AudioManager unavailable"))
 
         val max = audioManager.getStreamMaxVolume(streamType)
         val clampedPercent = levelPercent.coerceIn(0, 100)

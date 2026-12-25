@@ -3,9 +3,10 @@ package com.dristi.app.platform.tools
 import android.Manifest
 import android.content.Context
 import android.provider.CallLog
-import com.dristi.app.core.error.DristiError
+import com.dristi.app.core.error.AppError
 import com.dristi.app.domain.tools.SpecialAccess
 import com.dristi.app.domain.tools.Tool
+import com.dristi.app.domain.tools.ToolPermissions
 import com.dristi.app.domain.tools.ToolResult
 import com.dristi.app.domain.tools.schema.JsonSchema
 import com.dristi.app.platform.permissions.PermissionChecker
@@ -20,6 +21,7 @@ class CallLogTool(
     private val permissionChecker: PermissionChecker,
 ) : Tool {
     override val name = "read_call_log"
+    override val permissionId = ToolPermissions.CALL_LOG_READ
     override val description = "Reads recent entries from the device call log."
     override val permission: String = Manifest.permission.READ_CALL_LOG
     override val specialAccess = SpecialAccess.NONE
@@ -37,7 +39,7 @@ class CallLogTool(
 
     override suspend fun execute(args: JsonObject): ToolResult {
         if (!permissionChecker.isRuntimeGranted(permission)) {
-            return ToolResult.Failure(DristiError.PermissionDenied(permission))
+            return ToolResult.Failure(AppError.PermissionDenied(permission))
         }
 
         val limit = (args["limit"] as? JsonPrimitive)?.intOrNull ?: 10

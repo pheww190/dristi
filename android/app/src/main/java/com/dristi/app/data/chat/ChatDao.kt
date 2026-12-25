@@ -1,9 +1,12 @@
 package com.dristi.app.data.chat
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Relation
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 data class ConversationWithPreview(
@@ -12,6 +15,15 @@ data class ConversationWithPreview(
     val createdAt: Long,
     val updatedAt: Long,
     val lastMessagePreview: String?,
+)
+
+data class MessageWithDetails(
+    @Embedded val message: MessageEntity,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "messageId",
+    )
+    val toolCalls: List<MessageToolCallEntity>,
 )
 
 @Dao
@@ -28,8 +40,9 @@ interface ChatDao {
     )
     fun observeConversations(): Flow<List<ConversationWithPreview>>
 
+    @Transaction
     @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY createdAt DESC, rowid DESC")
-    fun observeMessages(conversationId: String): Flow<List<MessageEntity>>
+    fun observeMessages(conversationId: String): Flow<List<MessageWithDetails>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertConversation(conversation: ConversationEntity)
@@ -37,8 +50,14 @@ interface ChatDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(message: MessageEntity)
 
-    @Query("UPDATE messages SET content = :content, status = :status WHERE id = :id")
-    suspend fun updateMessage(id: String, content: String, status: String)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertToolCalls(toolCalls: List<MessageToolCallEntity>)
+
+    @Query("DELETE FROM message_tool_calls WHERE messageId = :messageId")
+    suspend fun deleteToolCallsForMessage(messageId: String)
+
+    @Query("UPDATE messages SET content = :content, status = :status, reasoning = :reasoning WHERE id = :id")
+    suspend fun updateMessage(id: String, content: String, status: String, reasoning: String?)
 
     @Query("UPDATE conversations SET title = :title, updatedAt = :now WHERE id = :id")
     suspend fun renameConversation(id: String, title: String, now: Long)
@@ -52,6 +71,7 @@ interface ChatDao {
     @Query("SELECT * FROM conversations WHERE id = :id LIMIT 1")
     suspend fun getConversation(id: String): ConversationEntity?
 
+    @Transaction
     @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY createdAt ASC, rowid ASC")
-    suspend fun getMessagesOnce(conversationId: String): List<MessageEntity>
+    suspend fun getMessagesOnce(conversationId: String): List<MessageWithDetails>
 }

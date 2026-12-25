@@ -1,8 +1,7 @@
 package com.dristi.app.ui.components
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,14 +24,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dristi.app.R
 import com.dristi.app.data.chat.ChatMessage
 import com.dristi.app.data.chat.MessageStatus
 import com.dristi.app.data.chat.Role
+import com.dristi.app.ui.theme.dristiLogoRes
 
 @Composable
 fun MessageBubble(
@@ -43,6 +44,7 @@ fun MessageBubble(
     val isUser = message.role == Role.USER
     val isError = message.status == MessageStatus.ERROR
     val maxBubbleWidth = (LocalConfiguration.current.screenWidthDp * 0.80f).dp
+    val hasTrace = !isUser && (!message.reasoning.isNullOrBlank() || message.toolCalls.isNotEmpty())
 
     val bubbleShape = if (isUser) {
         RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 4.dp)
@@ -74,6 +76,15 @@ fun MessageBubble(
         Column(
             horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
         ) {
+            if (hasTrace) {
+                ToolTraceDropdown(
+                    reasoning = message.reasoning,
+                    toolCalls = message.toolCalls,
+                    modifier = Modifier.widthIn(max = maxBubbleWidth),
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+
             Surface(
                 modifier = Modifier.widthIn(max = maxBubbleWidth),
                 shape = bubbleShape,
@@ -81,10 +92,18 @@ fun MessageBubble(
                 contentColor = contentColor,
             ) {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Text(
-                        text = message.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
+                    if (isUser || isError) {
+                        Text(
+                            text = message.text,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    } else {
+                        MarkdownText(
+                            markdown = message.text,
+                            color = contentColor,
+                            baseStyle = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
                     if (isError && onRetry != null) {
                         Spacer(modifier = Modifier.height(4.dp))
                         TextButton(
@@ -120,17 +139,12 @@ fun MessageBubble(
 
 @Composable
 fun AssistantAvatar(modifier: Modifier = Modifier) {
-    Box(
+    Image(
+        painter = painterResource(dristiLogoRes()),
+        contentDescription = stringResource(R.string.app_name),
+        contentScale = ContentScale.Crop,
         modifier = modifier
             .size(28.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(R.string.assistant_initial),
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onPrimary,
-        )
-    }
+            .clip(CircleShape),
+    )
 }

@@ -1,10 +1,11 @@
 package com.dristi.app.data.chat
 
-import com.dristi.app.core.error.DristiError
+import com.dristi.app.core.error.AppError
 import com.dristi.app.core.log.Log
 import com.dristi.app.data.settings.ApiSettings
 import com.dristi.app.domain.chat.ChatEvent
 import com.dristi.app.domain.chat.ChatService
+import com.dristi.app.domain.tools.ToolResult
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -19,6 +20,9 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -28,26 +32,34 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import java.io.IOException
-import java.net.SocketTimeoutException
 
 class OpenAiChatService(
     private val settingsProvider: suspend () -> ApiSettings,
     private val toolSchemasProvider: () -> List<JsonObject> = { emptyList() },
+    private val toolExecutor: (suspend (name: String, args: JsonObject) -> ToolResult)? = null,
     private val includeTools: Boolean = false,
     private val httpClient: HttpClient = defaultHttpClient(),
     private val json: Json = defaultJson,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val completionTransport: (suspend (endpoint: String, apiKey: String, payload: ChatCompletionRequest) -> TransportResult)? = null,
 ) : ChatService {
 
     constructor(
         apiSettingsFlow: Flow<ApiSettings>,
         toolSchemasProvider: () -> List<JsonObject> = { emptyList() },
+        toolExecutor: (suspend (name: String, args: JsonObject) -> ToolResult)? = null,
         includeTools: Boolean = false,
     ) : this(
         settingsProvider = { apiSettingsFlow.first() },
         toolSchemasProvider = toolSchemasProvider,
+        toolExecutor = toolExecutor,
         includeTools = includeTools,
     )
+
+    sealed interface TransportResult {
+        data class Ok(val rawBody: String) : TransportResult
+        data class Error(val error: AppError) : TransportResult
+    }
 
     override fun send(history: List<ChatMessage>): Flow<ChatEvent> = flow {
         emit(ChatEvent.Started)
@@ -55,72 +67,235 @@ class OpenAiChatService(
         val settings = settingsProvider()
         val apiKey = settings.apiKey.trim()
         if (apiKey.isEmpty()) {
-            emit(ChatEvent.Failed(DristiError.MissingKey))
+            emit(ChatEvent.Failed(AppError.MissingKey))
             return@flow
         }
 
         val endpoint = settings.endpointUrl.trim()
         if (!endpoint.startsWith("https://")) {
-            emit(ChatEvent.Failed(DristiError.NetworkUnavailable("Endpoint must use HTTPS")))
+            emit(ChatEvent.Failed(AppError.NetworkUnavailable("Endpoint must use HTTPS")))
             return@flow
         }
 
         val model = settings.model.trim()
         if (model.isEmpty()) {
-            emit(ChatEvent.Failed(DristiError.NotFound(null)))
+            emit(ChatEvent.Failed(AppError.NotFound(null)))
             return@flow
         }
 
-        val requestPayload = buildRequest(history = history, model = model)
+        val workingMessages = buildRequest(history = history, model = model).messages.toMutableList()
+        val tools = if (includeTools) toolSchemasProvider().takeIf { it.isNotEmpty() } else null
+        val collectedReasoning = mutableListOf<String>()
+        val collectedToolCalls = mutableListOf<ToolCallRecord>()
 
-        try {
+        var iteration = 0
+        while (iteration <= MAX_TOOL_ITERATIONS) {
+            val requestPayload = ChatCompletionRequest(
+                model = model,
+                messages = workingMessages.toList(),
+                stream = false,
+                tools = tools,
+            )
+
+            val transportResult = executeTransport(endpoint, apiKey, model, requestPayload)
+            val rawBody = when (transportResult) {
+                is TransportResult.Ok -> transportResult.rawBody
+                is TransportResult.Error -> {
+                    emit(
+                        ChatEvent.Failed(
+                            error = transportResult.error,
+                            reasoning = collectedReasoning.joinToString("\n\n").ifBlank { null },
+                            toolCalls = collectedToolCalls.toList(),
+                        ),
+                    )
+                    return@flow
+                }
+            }
+
+            val parsed = try {
+                json.decodeFromString<ChatCompletionResponse>(rawBody)
+            } catch (e: SerializationException) {
+                emit(
+                    ChatEvent.Failed(
+                        error = AppError.MalformedResponse(e.message),
+                        reasoning = collectedReasoning.joinToString("\n\n").ifBlank { null },
+                        toolCalls = collectedToolCalls.toList(),
+                    ),
+                )
+                return@flow
+            }
+
+            val assistantMessage = parsed.choices.firstOrNull()?.message
+            if (assistantMessage == null) {
+                emit(
+                    ChatEvent.Failed(
+                        error = AppError.MalformedResponse("Response contained no assistant message"),
+                        reasoning = collectedReasoning.joinToString("\n\n").ifBlank { null },
+                        toolCalls = collectedToolCalls.toList(),
+                    ),
+                )
+                return@flow
+            }
+
+            val extracted = extractReasoning(
+                rawContent = assistantMessage.content,
+                reasoningField = assistantMessage.reasoningContent,
+            )
+            if (!extracted.reasoning.isNullOrBlank()) {
+                collectedReasoning += extracted.reasoning
+                emit(ChatEvent.Thinking(collectedReasoning.joinToString("\n\n")))
+            }
+
+            val requestedCalls = assistantMessage.toolCalls.orEmpty()
+            if (requestedCalls.isEmpty() || toolExecutor == null || iteration == MAX_TOOL_ITERATIONS) {
+                val finalText = extracted.content.trim()
+                if (finalText.isEmpty()) {
+                    emit(
+                        ChatEvent.Failed(
+                            error = AppError.MalformedResponse(
+                                if (requestedCalls.isNotEmpty() && iteration == MAX_TOOL_ITERATIONS) {
+                                    "Tool call limit reached without final response"
+                                } else {
+                                    "Response contained no assistant text"
+                                },
+                            ),
+                            reasoning = collectedReasoning.joinToString("\n\n").ifBlank { null },
+                            toolCalls = collectedToolCalls.toList(),
+                        ),
+                    )
+                } else {
+                    emit(
+                        ChatEvent.Completed(
+                            text = finalText,
+                            reasoning = collectedReasoning.joinToString("\n\n").ifBlank { null },
+                            toolCalls = collectedToolCalls.toList(),
+                        ),
+                    )
+                }
+                return@flow
+            }
+
+            // Append assistant message with tool_calls before executing tools.
+            workingMessages += ChatCompletionMessage(
+                role = "assistant",
+                content = extracted.content.ifBlank { null },
+                toolCalls = requestedCalls,
+            )
+
+            for (call in requestedCalls) {
+                val callId = call.id.ifBlank { "call_${UUID.randomUUID().toString().take(8)}" }
+                val toolName = call.function.name.trim()
+                val argsJson = call.function.arguments.trim().ifEmpty { "{}" }
+
+                emit(
+                    ChatEvent.ToolCallStarted(
+                        callId = callId,
+                        toolName = toolName,
+                        argumentsJson = argsJson,
+                    ),
+                )
+
+                val startedAt = clock()
+                val toolResult = runSingleTool(toolName, argsJson, toolExecutor)
+                val durationMs = (clock() - startedAt).coerceAtLeast(0L)
+
+                val record = toToolCallRecord(
+                    callId = callId,
+                    toolName = toolName,
+                    argumentsJson = argsJson,
+                    result = toolResult,
+                    durationMs = durationMs,
+                    orderIndex = collectedToolCalls.size,
+                    createdAt = startedAt,
+                )
+                collectedToolCalls += record
+                emit(ChatEvent.ToolCallCompleted(record))
+
+                workingMessages += ChatCompletionMessage(
+                    role = "tool",
+                    toolCallId = callId,
+                    name = toolName,
+                    content = record.resultText,
+                )
+            }
+
+            iteration++
+        }
+    }
+
+    private suspend fun executeTransport(
+        endpoint: String,
+        apiKey: String,
+        model: String,
+        payload: ChatCompletionRequest,
+    ): TransportResult {
+        val custom = completionTransport
+        if (custom != null) {
+            return custom(endpoint, apiKey, payload)
+        }
+        return try {
             val response = httpClient.post(endpoint) {
                 contentType(ContentType.Application.Json)
                 header(HttpHeaders.Accept, ContentType.Application.Json.toString())
                 header(HttpHeaders.Authorization, "Bearer $apiKey")
-                setBody(requestPayload)
+                setBody(payload)
             }
-
             val requestId = response.headers["x-request-id"] ?: response.headers["request-id"]
             val retryAfter = response.headers[HttpHeaders.RetryAfter]?.trim()?.toIntOrNull()
             val rawBody = response.bodyAsText()
-
             if (response.status.value in 200..299) {
-                emit(parseSuccess(rawBody))
+                TransportResult.Ok(rawBody)
             } else {
                 Log.w(TAG, "Chat request failed with HTTP ${response.status.value}")
-                emit(
-                    ChatEvent.Failed(
-                        mapHttpError(
-                            status = response.status,
-                            model = model,
-                            requestId = requestId,
-                            retryAfterSeconds = retryAfter,
-                        ),
+                TransportResult.Error(
+                    mapHttpError(
+                        status = response.status,
+                        model = model,
+                        requestId = requestId,
+                        retryAfterSeconds = retryAfter,
                     ),
                 )
             }
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: HttpRequestTimeoutException) {
-            emit(ChatEvent.Failed(DristiError.Timeout))
+            TransportResult.Error(AppError.Timeout)
         } catch (_: SocketTimeoutException) {
-            emit(ChatEvent.Failed(DristiError.Timeout))
+            TransportResult.Error(AppError.Timeout)
         } catch (e: IOException) {
             Log.w(TAG, "Network error: ${e.message}")
-            emit(ChatEvent.Failed(DristiError.NetworkUnavailable(e.message ?: e.javaClass.simpleName)))
+            TransportResult.Error(AppError.NetworkUnavailable(e.message ?: e.javaClass.simpleName))
         } catch (e: SerializationException) {
             Log.w(TAG, "Serialization error: ${e.message}")
-            emit(ChatEvent.Failed(DristiError.MalformedResponse(e.message)))
+            TransportResult.Error(AppError.MalformedResponse(e.message))
         } catch (e: Exception) {
             Log.e(TAG, "Unexpected chat error: ${e.message}", e)
-            emit(ChatEvent.Failed(DristiError.NetworkUnavailable(e.message ?: e.javaClass.simpleName)))
+            TransportResult.Error(AppError.NetworkUnavailable(e.message ?: e.javaClass.simpleName))
         }
+    }
+
+    private suspend fun runSingleTool(
+        toolName: String,
+        argsJson: String,
+        executor: suspend (name: String, args: JsonObject) -> ToolResult,
+    ): ToolResult {
+        val parsedArgs = try {
+            val element = json.parseToJsonElement(argsJson)
+            element as? JsonObject
+                ?: return ToolResult.Failure(
+                    AppError.InvalidArguments(toolName, "Tool arguments must be a JSON object"),
+                )
+        } catch (e: Exception) {
+            return ToolResult.Failure(
+                AppError.InvalidArguments(toolName, "Invalid JSON arguments: ${e.message ?: "parse error"}"),
+            )
+        }
+        return executor(toolName, parsedArgs)
     }
 
     internal fun buildRequest(history: List<ChatMessage>, model: String): ChatCompletionRequest {
         val messages = history
-            .filter { it.status != MessageStatus.ERROR && it.text.isNotBlank() }
+            .filter { it.status != MessageStatus.ERROR && it.text.isNotBlank() && it.role != Role.TOOL }
             .map { msg ->
                 ChatCompletionMessage(
                     role = when (msg.role) {
@@ -143,23 +318,122 @@ class OpenAiChatService(
     internal fun parseSuccess(rawBody: String): ChatEvent {
         return try {
             val parsed = json.decodeFromString<ChatCompletionResponse>(rawBody)
-            val content = parsed.choices.firstOrNull()?.message?.content?.trim()
-            if (content.isNullOrEmpty()) {
-                ChatEvent.Failed(DristiError.MalformedResponse("Response contained no assistant text"))
+            val msg = parsed.choices.firstOrNull()?.message
+            val extracted = extractReasoning(msg?.content, msg?.reasoningContent)
+            val content = extracted.content.trim()
+            if (content.isEmpty()) {
+                ChatEvent.Failed(AppError.MalformedResponse("Response contained no assistant text"))
             } else {
-                ChatEvent.Completed(content)
+                ChatEvent.Completed(text = content, reasoning = extracted.reasoning)
             }
         } catch (e: SerializationException) {
-            ChatEvent.Failed(DristiError.MalformedResponse(e.message))
+            ChatEvent.Failed(AppError.MalformedResponse(e.message))
         }
     }
 
     companion object {
         private const val TAG = "OpenAiChatService"
+        private const val MAX_TOOL_ITERATIONS = 5
+        private val thinkBlockRegex = Regex("(?is)<think>(.*?)</think>")
 
         internal val defaultJson = Json {
             ignoreUnknownKeys = true
             explicitNulls = false
+        }
+
+        internal data class ExtractedReasoning(
+            val content: String,
+            val reasoning: String?,
+        )
+
+        internal fun extractReasoning(
+            rawContent: String?,
+            reasoningField: String?,
+        ): ExtractedReasoning {
+            val parts = mutableListOf<String>()
+            val fieldClean = reasoningField?.trim().orEmpty()
+            if (fieldClean.isNotEmpty()) {
+                parts += fieldClean
+            }
+            val raw = rawContent.orEmpty()
+            val matches = thinkBlockRegex.findAll(raw)
+            for (match in matches) {
+                val inner = match.groupValues[1].trim()
+                if (inner.isNotEmpty()) {
+                    parts += inner
+                }
+            }
+            val cleanedContent = raw.replace(thinkBlockRegex, "").trim()
+            return ExtractedReasoning(
+                content = cleanedContent,
+                reasoning = parts.joinToString("\n\n").ifBlank { null },
+            )
+        }
+
+        private fun toToolCallRecord(
+            callId: String,
+            toolName: String,
+            argumentsJson: String,
+            result: ToolResult,
+            durationMs: Long,
+            orderIndex: Int,
+            createdAt: Long,
+        ): ToolCallRecord = when (result) {
+            is ToolResult.Success -> ToolCallRecord(
+                id = UUID.randomUUID().toString(),
+                callId = callId,
+                toolName = toolName,
+                argumentsJson = argumentsJson,
+                resultText = result.text,
+                status = ToolCallStatus.SUCCESS,
+                errorCode = null,
+                durationMs = durationMs,
+                orderIndex = orderIndex,
+                createdAt = createdAt,
+            )
+            is ToolResult.Failure -> {
+                val (status, code, message) = describeToolError(result.error)
+                ToolCallRecord(
+                    id = UUID.randomUUID().toString(),
+                    callId = callId,
+                    toolName = toolName,
+                    argumentsJson = argumentsJson,
+                    resultText = message,
+                    status = status,
+                    errorCode = code,
+                    durationMs = durationMs,
+                    orderIndex = orderIndex,
+                    createdAt = createdAt,
+                )
+            }
+        }
+
+        private fun describeToolError(error: AppError): Triple<ToolCallStatus, String, String> = when (error) {
+            is AppError.PermissionDenied -> Triple(
+                ToolCallStatus.PERMISSION_DENIED,
+                "permission_denied",
+                "Permission denied: ${error.permission}",
+            )
+            is AppError.SpecialAccessMissing -> Triple(
+                ToolCallStatus.PERMISSION_DENIED,
+                "special_access_missing",
+                "Special access required: ${error.access.name}",
+            )
+            is AppError.InvalidArguments -> Triple(
+                ToolCallStatus.FAILED,
+                "invalid_arguments",
+                "Invalid arguments for ${error.tool}: ${error.detail}",
+            )
+            is AppError.ToolFailed -> Triple(
+                ToolCallStatus.FAILED,
+                "tool_failed",
+                "${error.tool} failed: ${error.reason}",
+            )
+            else -> Triple(
+                ToolCallStatus.FAILED,
+                "error",
+                error.toString(),
+            )
         }
 
         internal fun mapHttpError(
@@ -167,13 +441,13 @@ class OpenAiChatService(
             model: String,
             requestId: String?,
             retryAfterSeconds: Int?,
-        ): DristiError = when (status.value) {
-            401, 403 -> DristiError.InvalidKey
-            429 -> DristiError.RateLimited(retryAfterSeconds)
-            400, 422 -> DristiError.BadRequest(requestId)
-            404 -> DristiError.NotFound(model)
-            in 500..599 -> DristiError.ServerError(status.value, requestId)
-            else -> DristiError.ServerError(status.value, requestId)
+        ): AppError = when (status.value) {
+            401, 403 -> AppError.InvalidKey
+            429 -> AppError.RateLimited(retryAfterSeconds)
+            400, 422 -> AppError.BadRequest(requestId)
+            404 -> AppError.NotFound(model)
+            in 500..599 -> AppError.ServerError(status.value, requestId)
+            else -> AppError.ServerError(status.value, requestId)
         }
 
         fun defaultHttpClient(): HttpClient = HttpClient(OkHttp) {
@@ -201,6 +475,23 @@ data class ChatCompletionRequest(
 data class ChatCompletionMessage(
     val role: String,
     val content: String? = null,
+    @SerialName("reasoning_content") val reasoningContent: String? = null,
+    @SerialName("tool_calls") val toolCalls: List<ChatToolCall>? = null,
+    @SerialName("tool_call_id") val toolCallId: String? = null,
+    val name: String? = null,
+)
+
+@Serializable
+data class ChatToolCall(
+    val id: String = "",
+    val type: String = "function",
+    val function: ChatToolCallFunction,
+)
+
+@Serializable
+data class ChatToolCallFunction(
+    val name: String,
+    val arguments: String = "{}",
 )
 
 @Serializable

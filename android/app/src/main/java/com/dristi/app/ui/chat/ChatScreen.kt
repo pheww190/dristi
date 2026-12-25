@@ -1,5 +1,6 @@
 package com.dristi.app.ui.chat
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -54,11 +56,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dristi.app.R
 import com.dristi.app.data.chat.MessageStatus
+import com.dristi.app.ui.components.AssistantAvatar
 import com.dristi.app.ui.components.ErrorBanner
 import com.dristi.app.ui.components.MessageBubble
+import com.dristi.app.ui.components.ToolTraceDropdown
 import com.dristi.app.ui.components.TypingBubble
 import com.dristi.app.ui.history.HistoryDrawerContent
 import com.dristi.app.ui.theme.DristiRadii
+import com.dristi.app.ui.theme.LocalIsDarkTheme
+import com.dristi.app.ui.theme.dristiLogoRes
 import kotlinx.coroutines.launch
 
 @Composable
@@ -72,7 +78,9 @@ fun ChatScreen(
     onSelectConversation: (String) -> Unit,
     onRenameConversation: (String, String) -> Unit,
     onDeleteConversation: (String) -> Unit,
-    onOpenTools: () -> Unit,
+    onOpenPermissions: () -> Unit,
+    onOpenScheduledTasks: () -> Unit,
+    onOpenLively: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -103,10 +111,22 @@ fun ChatScreen(
                 },
                 onRenameConversation = onRenameConversation,
                 onDeleteConversation = onDeleteConversation,
-                onOpenTools = {
+                onOpenPermissions = {
                     scope.launch {
                         drawerState.close()
-                        onOpenTools()
+                        onOpenPermissions()
+                    }
+                },
+                onOpenScheduledTasks = {
+                    scope.launch {
+                        drawerState.close()
+                        onOpenScheduledTasks()
+                    }
+                },
+                onOpenLively = {
+                    scope.launch {
+                        drawerState.close()
+                        onOpenLively()
                     }
                 },
                 onOpenSettings = {
@@ -168,6 +188,7 @@ fun ChatScreen(
             },
         ) { innerPadding ->
             if (uiState.messages.isEmpty() && !showTyping) {
+                val logoAlpha = if (LocalIsDarkTheme.current) 0.28f else 0.20f
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -175,11 +196,13 @@ fun ChatScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Spacer(modifier = Modifier.weight(0.42f))
-                    Icon(
-                        painter = painterResource(R.drawable.ic_rosette_logo),
+                    Image(
+                        painter = painterResource(dristiLogoRes()),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                        modifier = Modifier.size(150.dp),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .size(260.dp)
+                            .alpha(logoAlpha),
                     )
                     Spacer(modifier = Modifier.weight(0.58f))
                 }
@@ -200,7 +223,32 @@ fun ChatScreen(
                 ) {
                     if (showTyping) {
                         item(key = "typing_indicator") {
-                            TypingBubble()
+                            val hasLiveTrace = !uiState.pendingReasoning.isNullOrBlank() ||
+                                uiState.pendingToolCalls.isNotEmpty() ||
+                                !uiState.activeToolName.isNullOrBlank()
+                            if (hasLiveTrace) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Start,
+                                    verticalAlignment = Alignment.Bottom,
+                                ) {
+                                    AssistantAvatar()
+                                    Spacer(modifier = Modifier.size(8.dp))
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    ) {
+                                        ToolTraceDropdown(
+                                            reasoning = uiState.pendingReasoning,
+                                            toolCalls = uiState.pendingToolCalls,
+                                            activeToolName = uiState.activeToolName,
+                                        )
+                                        TypingBubble(showAvatar = false)
+                                    }
+                                }
+                            } else {
+                                TypingBubble()
+                            }
                         }
                     }
                     items(uiState.messages, key = { it.id }) { message ->

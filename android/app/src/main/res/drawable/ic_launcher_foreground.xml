@@ -1,16 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path
-        android:fillColor="#E0F7FA"
-        android:pathData="M54,28C39.6,28 28,39.6 28,54C28,68.4 39.6,80 54,80C68.4,80 80,68.4 80,54C80,39.6 68.4,28 54,28ZM54,72C44.1,72 36,63.9 36,54C36,44.1 44.1,36 54,36C63.9,36 72,44.1 72,54C72,63.9 63.9,72 54,72Z" />
-    <path
-        android:fillColor="#4DD0E1"
-        android:pathData="M54,43C47.9,43 43,47.9 43,54C43,60.1 47.9,65 54,65C60.1,65 65,60.1 65,54C65,47.9 60.1,43 54,43Z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M57.5,49.5m-2.5,0a2.5,2.5 0,1 1,5 0a2.5,2.5 0,1 1,-5 0" />
-</vector>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/dristi_logo_light"
+    android:insetBottom="20%"
+    android:insetLeft="20%"
+    android:insetRight="20%"
+    android:insetTop="20%" />

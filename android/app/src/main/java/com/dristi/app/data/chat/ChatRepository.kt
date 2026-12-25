@@ -71,17 +71,40 @@ class ChatRepository(
         role: Role,
         content: String,
         status: MessageStatus = MessageStatus.COMPLETE,
+        reasoning: String? = null,
+        toolCalls: List<ToolCallRecord> = emptyList(),
     ): ChatMessage {
         val now = clock()
+        val messageId = idGenerator()
         val entity = MessageEntity(
-            id = idGenerator(),
+            id = messageId,
             conversationId = conversationId,
             role = role.name,
             content = content,
             createdAt = now,
             status = status.name,
+            reasoning = reasoning?.takeIf { it.isNotBlank() },
         )
         dao.insertMessage(entity)
+
+        val toolCallEntities = toolCalls.mapIndexed { index, record ->
+            MessageToolCallEntity(
+                id = record.id.ifBlank { idGenerator() },
+                messageId = messageId,
+                callId = record.callId,
+                toolName = record.toolName,
+                argumentsJson = record.argumentsJson,
+                resultText = record.resultText,
+                status = record.status.name,
+                errorCode = record.errorCode,
+                durationMs = record.durationMs,
+                orderIndex = index,
+                createdAt = if (record.createdAt > 0L) record.createdAt else now,
+            )
+        }
+        if (toolCallEntities.isNotEmpty()) {
+            dao.insertToolCalls(toolCallEntities)
+        }
 
         if (role == Role.USER) {
             val conversation = dao.getConversation(conversationId)
@@ -99,7 +122,7 @@ class ChatRepository(
             dao.touchConversation(conversationId, now)
         }
 
-        return entity.toDomain()
+        return MessageWithDetails(entity, toolCallEntities).toDomain()
     }
 
     suspend fun updateMessage(
@@ -107,17 +130,62 @@ class ChatRepository(
         id: String,
         content: String,
         status: MessageStatus,
+        reasoning: String? = null,
+        toolCalls: List<ToolCallRecord> = emptyList(),
     ) {
-        dao.updateMessage(id = id, content = content, status = status.name)
-        dao.touchConversation(conversationId, clock())
+        val now = clock()
+        dao.updateMessage(
+            id = id,
+            content = content,
+            status = status.name,
+            reasoning = reasoning?.takeIf { it.isNotBlank() },
+        )
+        dao.deleteToolCallsForMessage(id)
+        if (toolCalls.isNotEmpty()) {
+            dao.insertToolCalls(
+                toolCalls.mapIndexed { index, record ->
+                    MessageToolCallEntity(
+                        id = record.id.ifBlank { idGenerator() },
+                        messageId = id,
+                        callId = record.callId,
+                        toolName = record.toolName,
+                        argumentsJson = record.argumentsJson,
+                        resultText = record.resultText,
+                        status = record.status.name,
+                        errorCode = record.errorCode,
+                        durationMs = record.durationMs,
+                        orderIndex = index,
+                        createdAt = if (record.createdAt > 0L) record.createdAt else now,
+                    )
+                },
+            )
+        }
+        dao.touchConversation(conversationId, now)
     }
 
-    private fun MessageEntity.toDomain(): ChatMessage = ChatMessage(
-        id = id,
-        role = runCatching { Role.valueOf(role) }.getOrDefault(Role.ASSISTANT),
-        text = content,
-        timestamp = createdAt,
-        status = runCatching { MessageStatus.valueOf(status) }.getOrDefault(MessageStatus.COMPLETE),
+    private fun MessageWithDetails.toDomain(): ChatMessage = ChatMessage(
+        id = message.id,
+        role = runCatching { Role.valueOf(message.role) }.getOrDefault(Role.ASSISTANT),
+        text = message.content,
+        timestamp = message.createdAt,
+        status = runCatching { MessageStatus.valueOf(message.status) }.getOrDefault(MessageStatus.COMPLETE),
+        reasoning = message.reasoning,
+        toolCalls = toolCalls
+            .sortedBy { it.orderIndex }
+            .map { tc ->
+                ToolCallRecord(
+                    id = tc.id,
+                    callId = tc.callId,
+                    toolName = tc.toolName,
+                    argumentsJson = tc.argumentsJson,
+                    resultText = tc.resultText,
+                    status = runCatching { ToolCallStatus.valueOf(tc.status) }.getOrDefault(ToolCallStatus.FAILED),
+                    errorCode = tc.errorCode,
+                    durationMs = tc.durationMs,
+                    orderIndex = tc.orderIndex,
+                    createdAt = tc.createdAt,
+                )
+            },
     )
 
     companion object {

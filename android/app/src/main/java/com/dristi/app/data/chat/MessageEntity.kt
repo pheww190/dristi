@@ -24,4 +24,5 @@ data class MessageEntity(
     val content: String,
     val createdAt: Long,
     val status: String,
+    val reasoning: String? = null,
 )

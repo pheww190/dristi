@@ -3,9 +3,10 @@ package com.dristi.app.platform.tools
 import android.Manifest
 import android.content.Context
 import android.provider.ContactsContract
-import com.dristi.app.core.error.DristiError
+import com.dristi.app.core.error.AppError
 import com.dristi.app.domain.tools.SpecialAccess
 import com.dristi.app.domain.tools.Tool
+import com.dristi.app.domain.tools.ToolPermissions
 import com.dristi.app.domain.tools.ToolResult
 import com.dristi.app.domain.tools.schema.JsonSchema
 import com.dristi.app.platform.permissions.PermissionChecker
@@ -19,6 +20,7 @@ class ContactsTool(
     private val permissionChecker: PermissionChecker,
 ) : Tool {
     override val name = "search_contacts"
+    override val permissionId = ToolPermissions.CONTACTS_READ
     override val description = "Searches device contacts by display name or phone number."
     override val permission: String = Manifest.permission.READ_CONTACTS
     override val specialAccess = SpecialAccess.NONE
@@ -39,11 +41,11 @@ class ContactsTool(
 
     override suspend fun execute(args: JsonObject): ToolResult {
         if (!permissionChecker.isRuntimeGranted(permission)) {
-            return ToolResult.Failure(DristiError.PermissionDenied(permission))
+            return ToolResult.Failure(AppError.PermissionDenied(permission))
         }
 
         val query = (args["query"] as? JsonPrimitive)?.contentOrNull?.trim()
-            ?: return ToolResult.Failure(DristiError.InvalidArguments(name, "Missing string 'query'"))
+            ?: return ToolResult.Failure(AppError.InvalidArguments(name, "Missing string 'query'"))
         val limit = (args["limit"] as? JsonPrimitive)?.intOrNull ?: 10
 
         val projection = arrayOf(

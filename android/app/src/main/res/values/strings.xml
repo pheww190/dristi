@@ -4,14 +4,15 @@
     <string name="assistant_initial">D</string>
     <string name="workspace_initials">DR</string>
     <string name="notification_listener_label">Dristi Notification Access</string>
+    <string name="notification_channel_name">Assistant notifications</string>
+    <string name="notification_channel_description">Notifications posted by Dristi on your behalf.</string>
 
     <!-- Navigation & common actions -->
     <string name="cd_back">Back</string>
     <string name="cd_history">Conversations</string>
     <string name="cd_new_chat">New chat</string>
-    <string name="cd_tools">Tools</string>
     <string name="cd_settings">Settings</string>
-    <string name="cd_search">Search conversations</string>
+    <string name="cd_search">Search</string>
     <string name="cd_close_search">Close search</string>
     <string name="cd_more_options">More options</string>
     <string name="cd_attach">Attach</string>
@@ -21,7 +22,8 @@
     <string name="cd_hide_key">Hide API key</string>
     <string name="cd_copy_key">Copy API key</string>
     <string name="cd_open_external">Opens in browser</string>
-    <string name="cd_expand">Expand</string>
+    <string name="cd_expand_section">Expand section</string>
+    <string name="cd_collapse_section">Collapse section</string>
 
     <string name="action_save">Save</string>
     <string name="action_clear">Clear</string>
@@ -29,7 +31,6 @@
     <string name="action_delete">Delete</string>
     <string name="action_rename">Rename</string>
     <string name="action_retry">Retry</string>
-    <string name="action_run">Run</string>
     <string name="action_grant">Grant</string>
     <string name="action_open_settings">Open settings</string>
     <string name="action_confirm">Confirm</string>
@@ -39,13 +40,6 @@
 
     <!-- Chat screen -->
     <string name="chat_default_title">New chat</string>
-    <string name="chat_status_ready">Ready</string>
-    <string name="chat_status_no_key">No API key</string>
-    <string name="chat_empty_title">How can I help?</string>
-    <string name="chat_empty_subtitle">Ask a question or choose a prompt below to get started.</string>
-    <string name="chat_chip_1">Hey, what\'s up?</string>
-    <string name="chat_chip_2">What can you do?</string>
-    <string name="chat_chip_3">Set an alarm for 7 AM</string>
     <string name="chat_composer_placeholder">Ask anything…</string>
     <string name="chat_no_key_banner">No API key — add one in Settings</string>
     <string name="chat_thinking">Thinking…</string>
@@ -53,24 +47,14 @@
     <string name="chat_minutes_ago">%1$dm ago</string>
     <string name="chat_hours_ago">%1$dh ago</string>
     <string name="chat_days_ago">%1$dd ago</string>
-    <string name="chat_role_user">You</string>
-    <string name="chat_role_assistant">Dristi</string>
 
     <!-- History drawer -->
-    <string name="history_title">Conversations</string>
     <string name="drawer_org_name">Dristi</string>
-    <string name="drawer_workspace_subtitle">Personal workspace</string>
-    <string name="drawer_workspace_info_title">Workspace</string>
-    <string name="drawer_workspace_info_message">Conversations and device settings stay locally on this device.</string>
     <string name="history_new_chat">New Chat</string>
     <string name="history_footer_new">New</string>
-    <string name="drawer_nav_agents">Agents</string>
-    <string name="drawer_nav_projects">Projects</string>
+    <string name="drawer_nav_permissions">Permissions</string>
     <string name="drawer_nav_scheduled">Scheduled Tasks</string>
-    <string name="drawer_nav_more">More</string>
-    <string name="drawer_info_projects_message">Projects let you organize related conversations and context. Not configured on this device yet.</string>
-    <string name="drawer_info_scheduled_message">Scheduled tasks run recurring prompts and device actions automatically. Not configured on this device yet.</string>
-    <string name="drawer_info_more_message">Open Tools to inspect and run available device actions, or Settings to manage your API key, language, and permissions.</string>
+    <string name="drawer_nav_lively">Lively</string>
     <string name="history_section_today">Today</string>
     <string name="history_section_last_7_days">Last 7 Days</string>
     <string name="history_section_older">Older</string>
@@ -81,7 +65,94 @@
     <string name="history_rename_label">Title</string>
     <string name="history_delete_title">Delete conversation?</string>
     <string name="history_delete_message">This permanently deletes \"%1$s\" and all its messages.</string>
-    <string name="history_no_messages">No messages yet</string>
+
+    <!-- Permissions screen -->
+    <string name="permissions_title">Permissions</string>
+    <string name="permissions_search_placeholder">Search permissions</string>
+    <string name="permissions_search_empty">No matching permissions</string>
+    <string name="permissions_android_section">Android permissions</string>
+    <string name="permissions_tool_section">Tool permissions</string>
+    <string name="permissions_summary_granted">%1$d/%2$d granted</string>
+    <string name="permissions_summary_enabled">%1$d/%2$d enabled</string>
+    <string name="permissions_status_granted">Allowed</string>
+    <string name="permissions_status_always_allowed">Always allowed</string>
+    <string name="permissions_status_not_granted">Off</string>
+    <string name="permissions_status_blocked">Turn on in Settings</string>
+    <string name="permissions_status_os_required">Requires Android permission</string>
+
+    <!-- Permission categories -->
+    <string name="perm_category_notifications">Notifications</string>
+    <string name="perm_category_clock">Clock</string>
+    <string name="perm_category_system">System</string>
+    <string name="perm_category_contacts">Contacts</string>
+
+    <!-- Layer 1: Android OS permissions -->
+    <string name="perm_os_post_notifications_title">Post notifications</string>
+    <string name="perm_os_post_notifications_desc">Show alerts and reminders from Dristi</string>
+    <string name="perm_os_notif_listener_title">Notification access</string>
+    <string name="perm_os_notif_listener_desc">Read and dismiss active notifications</string>
+    <string name="perm_os_set_alarm_title">Alarms &amp; timers</string>
+    <string name="perm_os_set_alarm_desc">Create alarms and countdown timers</string>
+    <string name="perm_os_dnd_title">Do Not Disturb</string>
+    <string name="perm_os_dnd_desc">Turn Do Not Disturb on or off</string>
+    <string name="perm_os_camera_title">Camera</string>
+    <string name="perm_os_camera_desc">Use your camera when you ask</string>
+    <string name="perm_os_microphone_title">Microphone</string>
+    <string name="perm_os_microphone_desc">Listen for voice input when you speak</string>
+    <string name="perm_os_read_contacts_title">Contacts</string>
+    <string name="perm_os_read_contacts_desc">Look up names and phone numbers</string>
+    <string name="perm_os_read_call_log_title">Call log</string>
+    <string name="perm_os_read_call_log_desc">Check your recent call history</string>
+    <string name="perm_os_read_sms_title">Read SMS</string>
+    <string name="perm_os_read_sms_desc">Read text messages when you ask</string>
+    <string name="perm_os_send_sms_title">Send SMS</string>
+    <string name="perm_os_send_sms_desc">Send text messages on your behalf</string>
+
+    <!-- Layer 2: Tool permissions -->
+    <string name="perm_tool_notif_send_title">Send notification</string>
+    <string name="perm_tool_notif_send_desc">Allow Dristi to post local notifications</string>
+    <string name="perm_tool_notif_read_title">Read notifications</string>
+    <string name="perm_tool_notif_read_desc">Allow Dristi to list and dismiss active notifications</string>
+    <string name="perm_tool_clock_alarms_title">Alarms</string>
+    <string name="perm_tool_clock_alarms_desc">Allow Dristi to set device alarms</string>
+    <string name="perm_tool_clock_timers_title">Timers</string>
+    <string name="perm_tool_clock_timers_desc">Allow Dristi to start countdown timers</string>
+    <string name="perm_tool_system_dnd_title">Do Not Disturb</string>
+    <string name="perm_tool_system_dnd_desc">Allow Dristi to toggle Do Not Disturb mode</string>
+    <string name="perm_tool_system_volume_title">Volume</string>
+    <string name="perm_tool_system_volume_desc">Allow Dristi to adjust device volume levels</string>
+    <string name="perm_tool_system_settings_title">System settings</string>
+    <string name="perm_tool_system_settings_desc">Allow Dristi to open Android settings pages</string>
+    <string name="perm_tool_contacts_read_title">Search contacts</string>
+    <string name="perm_tool_contacts_read_desc">Allow Dristi to search saved contacts</string>
+    <string name="perm_tool_call_log_read_title">Read call log</string>
+    <string name="perm_tool_call_log_read_desc">Allow Dristi to view recent calls</string>
+    <string name="perm_tool_sms_read_title">Read SMS</string>
+    <string name="perm_tool_sms_read_desc">Allow Dristi to read text messages</string>
+    <string name="perm_tool_sms_send_title">Send SMS</string>
+    <string name="perm_tool_sms_send_desc">Allow Dristi to send text messages</string>
+
+    <string name="special_dnd">Do Not Disturb access</string>
+    <string name="special_notifications">Notification access</string>
+
+    <!-- Lively screen -->
+    <string name="lively_title">Lively</string>
+    <string name="lively_section_models">Models</string>
+    <string name="lively_section_session">Session</string>
+    <string name="lively_voice_model">Voice model</string>
+    <string name="lively_voice_model_value">Not configured</string>
+    <string name="lively_video_model">Video model</string>
+    <string name="lively_video_model_value">Not configured</string>
+    <string name="lively_timings">Timings</string>
+    <string name="lively_timings_value">Default</string>
+    <string name="lively_voice_type">Voice type</string>
+    <string name="lively_voice_type_value">Default</string>
+    <string name="lively_footer_note">Real-time voice and video options will be configurable here.</string>
+
+    <!-- Scheduled Tasks screen -->
+    <string name="scheduled_title">Scheduled Tasks</string>
+    <string name="scheduled_empty_title">No scheduled tasks</string>
+    <string name="scheduled_empty_subtitle">Recurring prompts and automated routines will appear here.</string>
 
     <!-- Settings screen -->
     <string name="settings_title">Settings</string>
@@ -95,13 +166,10 @@
     <string name="settings_section_danger_zone">Danger Zone</string>
     <string name="settings_row_profile">Profile</string>
     <string name="settings_row_general">General</string>
-    <string name="settings_row_members">Members</string>
-    <string name="settings_row_workspaces">Workspaces</string>
     <string name="settings_row_theme">Theme</string>
     <string name="settings_row_terms">Terms of Service</string>
     <string name="settings_row_privacy">Privacy Policy</string>
     <string name="settings_row_sign_out">Sign Out</string>
-    <string name="settings_members_count">%1$d tools</string>
     <string name="settings_terms_url" translatable="false">https://dristi.app/terms</string>
     <string name="settings_privacy_url" translatable="false">https://dristi.app/privacy</string>
     <string name="settings_open_link_error">Unable to open link on this device.</string>
@@ -120,24 +188,12 @@
     <string name="settings_endpoint_invalid_error">Enter a valid HTTPS URL.</string>
     <string name="settings_model_label">Model</string>
     <string name="settings_model_blank_error">Enter a model identifier.</string>
-    <string name="settings_section_language">Language</string>
     <string name="settings_language_label">Assistant language</string>
-    <string name="settings_language_helper">Used for speech and voice interactions.</string>
     <string name="settings_saved">Saved</string>
     <string name="settings_cleared">API key cleared</string>
     <string name="settings_copied">API key copied</string>
     <string name="settings_nothing_to_copy">No API key to copy</string>
     <string name="settings_clipboard_label" translatable="false">API key</string>
-
-    <!-- Permissions sheet -->
-    <string name="permissions_title">Permissions</string>
-    <string name="permissions_empty">No device permissions required.</string>
-    <string name="permissions_loading">Checking permissions…</string>
-    <string name="permissions_status_granted">Granted</string>
-    <string name="permissions_status_denied">Not granted</string>
-    <string name="permissions_status_permanently_denied">Blocked in settings</string>
-    <string name="permissions_used_by">Used by: %1$s</string>
-    <string name="permissions_summary_granted">%1$d/%2$d granted</string>
 
     <!-- Indian languages -->
     <string name="lang_en_in">English (India)</string>
@@ -152,23 +208,21 @@
     <string name="lang_pa_in">Punjabi</string>
     <string name="lang_or_in">Odia</string>
 
-    <!-- Tools screen -->
-    <string name="tools_title">Tools</string>
-    <string name="tools_empty">No tools available</string>
-    <string name="tools_permission_granted">Granted</string>
-    <string name="tools_permission_none">No permission required</string>
-    <string name="tools_permission_needed">Required: %1$s</string>
-    <string name="tools_permission_denied_permanent">Permission denied permanently — open app settings to allow.</string>
-    <string name="tools_special_dnd">Do Not Disturb access</string>
-    <string name="tools_special_notifications">Notification access</string>
-    <string name="tools_result_label">Result (%1$d ms)</string>
-    <string name="tools_error_label">Error · %1$s (%2$d ms)</string>
-    <string name="tools_confirm_title">Run %1$s?</string>
-    <string name="tools_confirm_message">This action changes device state or sends external data:\n\n%2$s</string>
-    <string name="tools_param_hint_default">Enter value</string>
-    <string name="tools_param_bool_true">Enabled</string>
-    <string name="tools_param_bool_false">Disabled</string>
-    <string name="tools_running">Running…</string>
+    <!-- Tool & thinking trace -->
+    <string name="trace_thought_only">Thought</string>
+    <string name="trace_tools_one">1 tool used</string>
+    <string name="trace_tools_many">%1$d tools used</string>
+    <string name="trace_thought_and_tools_one">Thought · 1 tool used</string>
+    <string name="trace_thought_and_tools_many">Thought · %1$d tools used</string>
+    <string name="trace_running_tool">Running %1$s…</string>
+    <string name="trace_thinking_label">Reasoning</string>
+    <string name="trace_tools_label">Tool calls</string>
+    <string name="trace_arguments_label">Arguments</string>
+    <string name="trace_result_label">Result</string>
+    <string name="trace_status_success">Done</string>
+    <string name="trace_status_denied">Denied</string>
+    <string name="trace_status_failed">Failed</string>
+    <string name="trace_duration_ms">%1$d ms</string>
 
     <!-- Errors -->
     <string name="err_missing_key">No API key configured. Add one in Settings.</string>
@@ -189,6 +243,7 @@
     <string name="err_cancelled">Request was cancelled.</string>
     <string name="err_socket_dropped">Connection closed unexpectedly (code %1$d).</string>
     <string name="err_socket_dropped_generic">Connection closed unexpectedly.</string>
+    <string name="err_tool_permission_disabled">\"%1$s\" is turned off. Enable it in Permissions.</string>
     <string name="err_permission_denied">Permission denied: %1$s</string>
     <string name="err_special_access">Special access required: %1$s</string>
     <string name="err_tool_failed">%1$s failed: %2$s</string>
