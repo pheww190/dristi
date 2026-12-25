@@ -1,6 +1,7 @@
 # Dristi
 
 **An assistant that doesn't just answer — it acts.**
+**Unleash the full power of Sarvam's indigenous models — on your phone.**
 
 Dristi is a bring-your-own-key (BYOK) Android assistant built on Sarvam AI.
 You give it a key. It gives you a phone that listens.
@@ -8,8 +9,6 @@ You give it a key. It gives you a phone that listens.
 > **Status: early preview.** The APK in this repo is a test build. Live voice chat is coming.
 
 ## What is Dristi?
-
-A pocket-sized AI that works where you are — on your device, with your key, on your terms.
 
 - **Bring your own key.** Your Sarvam API key lives on your phone, in your settings. Never in this repo.
 - **It acts, not just answers.** The model can call a tool layer on your device: alarms, timers,
@@ -20,14 +19,13 @@ A pocket-sized AI that works where you are — on your device, with your key, on
 
 ## What's coming
 
-We're not going to spoil it. But it involves a camera, a microphone, your documents, and a schedule.
+- [ ] **Live chat** — talk to it, it talks back *(next)*
+- [ ] **Lively** — camera and mic
+- [ ] **Scheduled tasks** — runs on its own
+- [ ] **Offline tasks** — no network needed
+- [ ] **Documents** — read, extract, answer
 
-- **Live chat** — talk to it out loud, and it talks back. *Coming next.*
-- **Lively** — vision and voice.
-- **Scheduled tasks** — tasks that run while you're not looking.
-- **Offline tasks** — the ones that don't need the internet.
-
-Stay tuned.
+We'll leave the rest as a surprise.
 
 ## Screenshots
 
@@ -53,7 +51,7 @@ The current test build is at [`android/buildcache/app-debug.apk`](android/buildc
 Notes:
 
 - It is a debug build. Expect rough edges.
-- The key is stored on the device only. `allowBackup=false` — it never leaves your phone.
+- The key is stored on the device only. `allowBackup=false`. It is sent to Sarvam only, in the request header.
 - Tools only run when their tool permission is on.
 
 ## How it's built
@@ -66,4 +64,4 @@ Notes:
 ## Privacy
 
 - No account, no server of ours, no analytics.
-- Your API key and your chats stay on your device.
+- Your API key and your chats stay on your device — and go to Sarvam, of course, when you ask it something.
