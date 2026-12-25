@@ -1,0 +1,71 @@
+package com.dristi.app.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+val TealPrimaryLight = Color(0xFF006876)
+val OnTealPrimaryLight = Color(0xFFFFFFFF)
+val TealContainerLight = Color(0xFF9EEFFD)
+val OnTealContainerLight = Color(0xFF001F24)
+
+val SlateSecondaryLight = Color(0xFF4A6267)
+val OnSlateSecondaryLight = Color(0xFFFFFFFF)
+val SlateContainerLight = Color(0xFFCDE7EC)
+val OnSlateContainerLight = Color(0xFF051F23)
+
+val AmberTertiaryLight = Color(0xFF565D7E)
+val OnAmberTertiaryLight = Color(0xFFFFFFFF)
+val AmberContainerLight = Color(0xFFDDE1FF)
+val OnAmberContainerLight = Color(0xFF131937)
+
+val ErrorLight = Color(0xFFBA1A1A)
+val OnErrorLight = Color(0xFFFFFFFF)
+val ErrorContainerLight = Color(0xFFFFDAD6)
+val OnErrorContainerLight = Color(0xFF410002)
+
+val BackgroundLight = Color(0xFFF5FAFB)
+val OnBackgroundLight = Color(0xFF171D1E)
+val SurfaceLight = Color(0xFFF5FAFB)
+val OnSurfaceLight = Color(0xFF171D1E)
+val SurfaceVariantLight = Color(0xFFDBE4E6)
+val OnSurfaceVariantLight = Color(0xFF3F484A)
+val SurfaceContainerLowestLight = Color(0xFFFFFFFF)
+val SurfaceContainerLowLight = Color(0xFFEFF5F6)
+val SurfaceContainerLight = Color(0xFFE9EFF0)
+val SurfaceContainerHighLight = Color(0xFFE3E9EA)
+val SurfaceContainerHighestLight = Color(0xFFDDE4E5)
+val OutlineLight = Color(0xFF6F797B)
+val OutlineVariantLight = Color(0xFFBFC8CA)
+
+val TealPrimaryDark = Color(0xFF82D3E1)
+val OnTealPrimaryDark = Color(0xFF00363E)
+val TealContainerDark = Color(0xFF004F5A)
+val OnTealContainerDark = Color(0xFF9EEFFD)
+
+val SlateSecondaryDark = Color(0xFFB1CBD0)
+val OnSlateSecondaryDark = Color(0xFF1C3438)
+val SlateContainerDark = Color(0xFF334B4F)
+val OnSlateContainerDark = Color(0xFFCDE7EC)
+
+val AmberTertiaryDark = Color(0xFFBEC5EB)
+val OnAmberTertiaryDark = Color(0xFF282F4D)
+val AmberContainerDark = Color(0xFF3E4565)
+val OnAmberContainerDark = Color(0xFFDDE1FF)
+
+val ErrorDark = Color(0xFFFFB4AB)
+val OnErrorDark = Color(0xFF690005)
+val ErrorContainerDark = Color(0xFF93000A)
+val OnErrorContainerDark = Color(0xFFFFDAD6)
+
+val BackgroundDark = Color(0xFF0E1415)
+val OnBackgroundDark = Color(0xFFDDE4E5)
+val SurfaceDark = Color(0xFF0E1415)
+val OnSurfaceDark = Color(0xFFDDE4E5)
+val SurfaceVariantDark = Color(0xFF3F484A)
+val OnSurfaceVariantDark = Color(0xFFBFC8CA)
+val SurfaceContainerLowestDark = Color(0xFF090F10)
+val SurfaceContainerLowDark = Color(0xFF171D1E)
+val SurfaceContainerDark = Color(0xFF1B2122)
+val SurfaceContainerHighDark = Color(0xFF252B2C)
+val SurfaceContainerHighestDark = Color(0xFF303637)
+val OutlineDark = Color(0xFF899294)
+val OutlineVariantDark = Color(0xFF3F484A)
