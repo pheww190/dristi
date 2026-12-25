@@ -10,11 +10,10 @@ You give it a key. It gives you a phone that listens.
 
 ## What is Dristi?
 
-- **Bring your own key.** Your Sarvam API key lives on your phone, in your settings. Never in this repo.
+- **Bring your own key.** Your Sarvam API key lives on your phone, in your settings.
 - **It acts, not just answers.** The model can call a tool layer on your device: alarms, timers,
   notifications, volume, Do Not Disturb, contacts, call log, SMS, system settings.
-- **You decide what it may do.** Two layers of permission: the Android permission, and a finer-grained
-  tool permission under it. Turn "Read SMS" off while "Write SMS" stays on. Nothing runs without your consent.
+- **You decide what it may do.** Fine-grained permissions, and nothing runs without your consent.
 - **A thinking assistant.** You can watch it reason, and see every tool call it makes.
 
 ## What's coming
@@ -24,6 +23,7 @@ You give it a key. It gives you a phone that listens.
 - [ ] **Scheduled tasks** — runs on its own
 - [ ] **Offline tasks** — no network needed
 - [ ] **Documents** — read, extract, answer
+- [ ] **Isolated shell container** — maybe
 
 We'll leave the rest as a surprise.
 
