@@ -9,7 +9,7 @@ val DristiTypography = Typography(
     titleLarge = TextStyle(
         fontSize = 20.sp,
         lineHeight = 26.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
     ),
     titleMedium = TextStyle(
         fontSize = 16.sp,
@@ -35,6 +35,7 @@ val DristiTypography = Typography(
         fontSize = 12.sp,
         lineHeight = 16.sp,
         fontWeight = FontWeight.Medium,
+        letterSpacing = 0.5.sp,
     ),
     labelSmall = TextStyle(
         fontSize = 11.sp,

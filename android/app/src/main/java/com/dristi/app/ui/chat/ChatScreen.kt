@@ -1,28 +1,33 @@
 package com.dristi.app.ui.chat
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,31 +35,32 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.dristi.app.R
 import com.dristi.app.data.chat.MessageStatus
-import com.dristi.app.ui.components.EmptyState
 import com.dristi.app.ui.components.ErrorBanner
 import com.dristi.app.ui.components.MessageBubble
 import com.dristi.app.ui.components.TypingBubble
 import com.dristi.app.ui.history.HistoryDrawerContent
+import com.dristi.app.ui.theme.DristiRadii
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
     uiState: ChatUiState,
@@ -97,62 +103,45 @@ fun ChatScreen(
                 },
                 onRenameConversation = onRenameConversation,
                 onDeleteConversation = onDeleteConversation,
+                onOpenTools = {
+                    scope.launch {
+                        drawerState.close()
+                        onOpenTools()
+                    }
+                },
+                onOpenSettings = {
+                    scope.launch {
+                        drawerState.close()
+                        onOpenSettings()
+                    }
+                },
             )
         },
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                TopAppBar(
-                    navigationIcon = {
-                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                            Icon(
-                                imageVector = Icons.Filled.Menu,
-                                contentDescription = stringResource(R.string.cd_history),
-                            )
-                        }
-                    },
-                    title = {
-                        Column {
-                            Text(
-                                text = uiState.title,
-                                style = MaterialTheme.typography.titleLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = if (uiState.hasApiKey) {
-                                    stringResource(R.string.chat_status_ready)
-                                } else {
-                                    stringResource(R.string.chat_status_no_key)
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = onNewChatClick) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = stringResource(R.string.cd_new_chat),
-                            )
-                        }
-                        IconButton(onClick = onOpenTools) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_tools),
-                                contentDescription = stringResource(R.string.cd_tools),
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                        IconButton(onClick = onOpenSettings) {
-                            Icon(
-                                imageVector = Icons.Filled.Settings,
-                                contentDescription = stringResource(R.string.cd_settings),
-                            )
-                        }
-                    },
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .height(56.dp)
+                        .padding(start = 4.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    IconButton(
+                        onClick = { scope.launch { drawerState.open() } },
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Menu,
+                            contentDescription = stringResource(R.string.cd_history),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
             },
             bottomBar = {
                 Column(
@@ -160,7 +149,7 @@ fun ChatScreen(
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .imePadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (!uiState.hasApiKey) {
@@ -179,20 +168,21 @@ fun ChatScreen(
             },
         ) { innerPadding ->
             if (uiState.messages.isEmpty() && !showTyping) {
-                EmptyState(
-                    title = stringResource(R.string.chat_empty_title),
-                    subtitle = stringResource(R.string.chat_empty_subtitle),
-                    badgeText = stringResource(R.string.assistant_initial),
-                    suggestions = listOf(
-                        stringResource(R.string.chat_chip_1),
-                        stringResource(R.string.chat_chip_2),
-                        stringResource(R.string.chat_chip_3),
-                    ),
-                    onSuggestionClick = onSuggestionClick,
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding),
-                )
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Spacer(modifier = Modifier.weight(0.42f))
+                    Icon(
+                        painter = painterResource(R.drawable.ic_rosette_logo),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                        modifier = Modifier.size(150.dp),
+                    )
+                    Spacer(modifier = Modifier.weight(0.58f))
+                }
             } else {
                 LazyColumn(
                     state = listState,
@@ -236,68 +226,116 @@ private fun ChatComposer(
     onValueChange: (String) -> Unit,
     onSendClick: () -> Unit,
 ) {
+    val canSend = value.isNotBlank() && !isSending
+    val sendDesc = stringResource(R.string.cd_send)
+    val placeholderText = stringResource(R.string.chat_composer_placeholder)
+    val textStyle = MaterialTheme.typography.bodyLarge.copy(
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(DristiRadii.Composer),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.Bottom,
+                .padding(top = 16.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            IconButton(
-                onClick = {},
-                enabled = false,
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .heightIn(min = 28.dp),
+                contentAlignment = Alignment.CenterStart,
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_attach),
-                    contentDescription = stringResource(R.string.cd_attach),
-                )
-            }
-            TextField(
-                value = value,
-                onValueChange = onValueChange,
-                placeholder = {
+                if (value.isEmpty()) {
                     Text(
-                        text = stringResource(R.string.chat_composer_placeholder),
-                        style = MaterialTheme.typography.bodyLarge,
+                        text = placeholderText,
+                        style = textStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
                     )
-                },
-                maxLines = 5,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Sentences,
-                ),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    disabledContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent,
-                ),
-                textStyle = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(
-                onClick = {},
-                enabled = false,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_mic),
-                    contentDescription = stringResource(R.string.cd_voice_input),
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    textStyle = textStyle,
+                    maxLines = 5,
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = placeholderText },
                 )
             }
-            FilledIconButton(
-                onClick = onSendClick,
-                enabled = value.isNotBlank() && !isSending,
-                modifier = Modifier.padding(bottom = 2.dp),
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Send,
-                    contentDescription = stringResource(R.string.cd_send),
-                )
+                IconButton(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = stringResource(R.string.cd_attach),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                IconButton(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_mic),
+                        contentDescription = stringResource(R.string.cd_voice_input),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            enabled = canSend,
+                            role = Role.Button,
+                            onClick = onSendClick,
+                        )
+                        .semantics { contentDescription = sendDesc },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .alpha(if (canSend) 1f else 0.45f)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.outline),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_up),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
             }
         }
     }

@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">Dristi</string>
     <string name="assistant_initial">D</string>
+    <string name="workspace_initials">DR</string>
     <string name="notification_listener_label">Dristi Notification Access</string>
 
     <!-- Navigation & common actions -->
@@ -10,6 +11,8 @@
     <string name="cd_new_chat">New chat</string>
     <string name="cd_tools">Tools</string>
     <string name="cd_settings">Settings</string>
+    <string name="cd_search">Search conversations</string>
+    <string name="cd_close_search">Close search</string>
     <string name="cd_more_options">More options</string>
     <string name="cd_attach">Attach</string>
     <string name="cd_voice_input">Voice input</string>
@@ -17,6 +20,8 @@
     <string name="cd_show_key">Show API key</string>
     <string name="cd_hide_key">Hide API key</string>
     <string name="cd_copy_key">Copy API key</string>
+    <string name="cd_open_external">Opens in browser</string>
+    <string name="cd_expand">Expand</string>
 
     <string name="action_save">Save</string>
     <string name="action_clear">Clear</string>
@@ -28,7 +33,9 @@
     <string name="action_grant">Grant</string>
     <string name="action_open_settings">Open settings</string>
     <string name="action_confirm">Confirm</string>
+    <string name="action_close">Close</string>
     <string name="action_reset_defaults">Reset defaults</string>
+    <string name="action_sign_out">Sign out</string>
 
     <!-- Chat screen -->
     <string name="chat_default_title">New chat</string>
@@ -39,7 +46,7 @@
     <string name="chat_chip_1">Hey, what\'s up?</string>
     <string name="chat_chip_2">What can you do?</string>
     <string name="chat_chip_3">Set an alarm for 7 AM</string>
-    <string name="chat_composer_placeholder">Message Dristi…</string>
+    <string name="chat_composer_placeholder">Ask anything…</string>
     <string name="chat_no_key_banner">No API key — add one in Settings</string>
     <string name="chat_thinking">Thinking…</string>
     <string name="chat_just_now">Just now</string>
@@ -51,7 +58,24 @@
 
     <!-- History drawer -->
     <string name="history_title">Conversations</string>
-    <string name="history_new_chat">New chat</string>
+    <string name="drawer_org_name">Dristi</string>
+    <string name="drawer_workspace_subtitle">Personal workspace</string>
+    <string name="drawer_workspace_info_title">Workspace</string>
+    <string name="drawer_workspace_info_message">Conversations and device settings stay locally on this device.</string>
+    <string name="history_new_chat">New Chat</string>
+    <string name="history_footer_new">New</string>
+    <string name="drawer_nav_agents">Agents</string>
+    <string name="drawer_nav_projects">Projects</string>
+    <string name="drawer_nav_scheduled">Scheduled Tasks</string>
+    <string name="drawer_nav_more">More</string>
+    <string name="drawer_info_projects_message">Projects let you organize related conversations and context. Not configured on this device yet.</string>
+    <string name="drawer_info_scheduled_message">Scheduled tasks run recurring prompts and device actions automatically. Not configured on this device yet.</string>
+    <string name="drawer_info_more_message">Open Tools to inspect and run available device actions, or Settings to manage your API key, language, and permissions.</string>
+    <string name="history_section_today">Today</string>
+    <string name="history_section_last_7_days">Last 7 Days</string>
+    <string name="history_section_older">Older</string>
+    <string name="history_search_placeholder">Search conversations</string>
+    <string name="history_search_empty">No matching conversations</string>
     <string name="history_empty">No conversations yet</string>
     <string name="history_rename_title">Rename conversation</string>
     <string name="history_rename_label">Title</string>
@@ -61,9 +85,35 @@
 
     <!-- Settings screen -->
     <string name="settings_title">Settings</string>
+    <string name="settings_profile_name">Dristi</string>
+    <string name="settings_profile_subtitle_configured">API key configured</string>
+    <string name="settings_profile_subtitle_missing">No API key added</string>
+    <string name="settings_section_you">You</string>
+    <string name="settings_section_organisation">Organisation</string>
+    <string name="settings_section_app">App</string>
+    <string name="settings_section_legal">Legal</string>
+    <string name="settings_section_danger_zone">Danger Zone</string>
+    <string name="settings_row_profile">Profile</string>
+    <string name="settings_row_general">General</string>
+    <string name="settings_row_members">Members</string>
+    <string name="settings_row_workspaces">Workspaces</string>
+    <string name="settings_row_theme">Theme</string>
+    <string name="settings_row_terms">Terms of Service</string>
+    <string name="settings_row_privacy">Privacy Policy</string>
+    <string name="settings_row_sign_out">Sign Out</string>
+    <string name="settings_members_count">%1$d tools</string>
+    <string name="settings_terms_url" translatable="false">https://dristi.app/terms</string>
+    <string name="settings_privacy_url" translatable="false">https://dristi.app/privacy</string>
+    <string name="settings_open_link_error">Unable to open link on this device.</string>
+    <string name="settings_sign_out_title">Sign out?</string>
+    <string name="settings_sign_out_message">This clears your saved API key from this device. Your conversation history will remain.</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+
     <string name="settings_section_api">API connection</string>
     <string name="settings_api_key_label">API key</string>
-    <string name="settings_api_key_helper">Stored privately on this device only.</string>
+    <string name="settings_api_key_helper">Stored on this device only.</string>
     <string name="settings_api_key_blank_error">Enter a non-empty API key.</string>
     <string name="settings_endpoint_label">Chat completions URL</string>
     <string name="settings_endpoint_helper">Accepts any OpenAI-compatible chat completions endpoint.</string>
@@ -77,6 +127,17 @@
     <string name="settings_cleared">API key cleared</string>
     <string name="settings_copied">API key copied</string>
     <string name="settings_nothing_to_copy">No API key to copy</string>
+    <string name="settings_clipboard_label" translatable="false">API key</string>
+
+    <!-- Permissions sheet -->
+    <string name="permissions_title">Permissions</string>
+    <string name="permissions_empty">No device permissions required.</string>
+    <string name="permissions_loading">Checking permissions…</string>
+    <string name="permissions_status_granted">Granted</string>
+    <string name="permissions_status_denied">Not granted</string>
+    <string name="permissions_status_permanently_denied">Blocked in settings</string>
+    <string name="permissions_used_by">Used by: %1$s</string>
+    <string name="permissions_summary_granted">%1$d/%2$d granted</string>
 
     <!-- Indian languages -->
     <string name="lang_en_in">English (India)</string>

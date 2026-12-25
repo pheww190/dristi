@@ -13,6 +13,7 @@ import com.dristi.app.ui.chat.ChatScreen
 import com.dristi.app.ui.chat.ChatViewModel
 import com.dristi.app.ui.settings.SettingsScreen
 import com.dristi.app.ui.settings.SettingsViewModel
+import com.dristi.app.ui.theme.ThemeMode
 import com.dristi.app.ui.tools.ToolsScreen
 import com.dristi.app.ui.tools.ToolsViewModel
 
@@ -23,7 +24,10 @@ sealed class DristiRoute(val route: String) {
 }
 
 @Composable
-fun DristiNavHost() {
+fun DristiNavHost(
+    themeMode: ThemeMode,
+    onCycleTheme: () -> Unit,
+) {
     val navController = rememberNavController()
     val context = LocalContext.current
     val container = (context.applicationContext as DristiApp).container
@@ -66,6 +70,11 @@ fun DristiNavHost() {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             SettingsScreen(
                 uiState = uiState,
+                themeMode = themeMode,
+                tools = container.toolRegistry.all(),
+                permissionChecker = container.permissionChecker,
+                onCycleTheme = onCycleTheme,
+                onOpenTools = { navController.navigate(DristiRoute.Tools.route) },
                 onApiKeyChange = viewModel::onApiKeyChange,
                 onEndpointUrlChange = viewModel::onEndpointUrlChange,
                 onModelChange = viewModel::onModelChange,
