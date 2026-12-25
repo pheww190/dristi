@@ -4,13 +4,14 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.dristi.app.core.error.DristiError
+import com.dristi.app.core.error.AppError
 import com.dristi.app.core.error.toUserMessage
 import com.dristi.app.data.chat.ChatMessage
 import com.dristi.app.data.chat.ChatRepository
 import com.dristi.app.data.chat.Conversation
 import com.dristi.app.data.chat.MessageStatus
 import com.dristi.app.data.chat.Role
+import com.dristi.app.data.chat.ToolCallRecord
 import com.dristi.app.data.settings.SettingsRepository
 import com.dristi.app.domain.chat.ChatEvent
 import com.dristi.app.domain.chat.ChatService
@@ -33,7 +34,10 @@ data class ChatUiState(
     val input: String = "",
     val isSending: Boolean = false,
     val hasApiKey: Boolean = false,
-    val error: DristiError? = null,
+    val error: AppError? = null,
+    val pendingReasoning: String? = null,
+    val pendingToolCalls: List<ToolCallRecord> = emptyList(),
+    val activeToolName: String? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -127,6 +131,9 @@ class ChatViewModel(
                 input = "",
                 isSending = false,
                 error = null,
+                pendingReasoning = null,
+                pendingToolCalls = emptyList(),
+                activeToolName = null,
             )
         }
     }
@@ -142,6 +149,9 @@ class ChatViewModel(
                 title = match?.title ?: ChatRepository.DEFAULT_TITLE,
                 isSending = false,
                 error = null,
+                pendingReasoning = null,
+                pendingToolCalls = emptyList(),
+                activeToolName = null,
             )
         }
     }
@@ -168,7 +178,16 @@ class ChatViewModel(
 
         sendJob?.cancel()
         sendJob = viewModelScope.launch {
-            _uiState.update { it.copy(input = "", isSending = true, error = null) }
+            _uiState.update {
+                it.copy(
+                    input = "",
+                    isSending = true,
+                    error = null,
+                    pendingReasoning = null,
+                    pendingToolCalls = emptyList(),
+                    activeToolName = null,
+                )
+            }
 
             val conversationId = activeConversationId.value ?: run {
                 val created = chatRepository.createConversation()
@@ -194,7 +213,15 @@ class ChatViewModel(
 
         sendJob?.cancel()
         sendJob = viewModelScope.launch {
-            _uiState.update { it.copy(isSending = true, error = null) }
+            _uiState.update {
+                it.copy(
+                    isSending = true,
+                    error = null,
+                    pendingReasoning = null,
+                    pendingToolCalls = emptyList(),
+                    activeToolName = null,
+                )
+            }
             runCompletion(conversationId = conversationId, replacingMessageId = failedMessageId)
         }
     }
@@ -205,10 +232,28 @@ class ChatViewModel(
 
         var targetMessageId: String? = replacingMessageId
         val streamBuffer = StringBuilder()
+        var currentReasoning: String? = null
+        val liveToolCalls = mutableListOf<ToolCallRecord>()
 
         chatService.send(history).collect { event ->
             when (event) {
                 ChatEvent.Started -> Unit
+                is ChatEvent.Thinking -> {
+                    currentReasoning = event.text
+                    _uiState.update { it.copy(pendingReasoning = event.text) }
+                }
+                is ChatEvent.ToolCallStarted -> {
+                    _uiState.update { it.copy(activeToolName = event.toolName) }
+                }
+                is ChatEvent.ToolCallCompleted -> {
+                    liveToolCalls += event.record
+                    _uiState.update {
+                        it.copy(
+                            pendingToolCalls = liveToolCalls.toList(),
+                            activeToolName = null,
+                        )
+                    }
+                }
                 is ChatEvent.Delta -> {
                     streamBuffer.append(event.text)
                     val content = streamBuffer.toString()
@@ -219,6 +264,8 @@ class ChatViewModel(
                             role = Role.ASSISTANT,
                             content = content,
                             status = MessageStatus.STREAMING,
+                            reasoning = currentReasoning,
+                            toolCalls = liveToolCalls.toList(),
                         )
                         targetMessageId = created.id
                     } else {
@@ -227,17 +274,23 @@ class ChatViewModel(
                             id = id,
                             content = content,
                             status = MessageStatus.STREAMING,
+                            reasoning = currentReasoning,
+                            toolCalls = liveToolCalls.toList(),
                         )
                     }
                 }
                 is ChatEvent.Completed -> {
                     val id = targetMessageId
+                    val finalReasoning = event.reasoning ?: currentReasoning
+                    val finalToolCalls = if (event.toolCalls.isNotEmpty()) event.toolCalls else liveToolCalls.toList()
                     if (id == null) {
                         chatRepository.appendMessage(
                             conversationId = conversationId,
                             role = Role.ASSISTANT,
                             content = event.text,
                             status = MessageStatus.COMPLETE,
+                            reasoning = finalReasoning,
+                            toolCalls = finalToolCalls,
                         )
                     } else {
                         chatRepository.updateMessage(
@@ -245,19 +298,33 @@ class ChatViewModel(
                             id = id,
                             content = event.text,
                             status = MessageStatus.COMPLETE,
+                            reasoning = finalReasoning,
+                            toolCalls = finalToolCalls,
                         )
                     }
-                    _uiState.update { it.copy(isSending = false, error = null) }
+                    _uiState.update {
+                        it.copy(
+                            isSending = false,
+                            error = null,
+                            pendingReasoning = null,
+                            pendingToolCalls = emptyList(),
+                            activeToolName = null,
+                        )
+                    }
                 }
                 is ChatEvent.Failed -> {
                     val errorText = event.error.toUserMessage(appContext)
                     val id = targetMessageId
+                    val finalReasoning = event.reasoning ?: currentReasoning
+                    val finalToolCalls = if (event.toolCalls.isNotEmpty()) event.toolCalls else liveToolCalls.toList()
                     if (id == null) {
                         chatRepository.appendMessage(
                             conversationId = conversationId,
                             role = Role.ASSISTANT,
                             content = errorText,
                             status = MessageStatus.ERROR,
+                            reasoning = finalReasoning,
+                            toolCalls = finalToolCalls,
                         )
                     } else {
                         chatRepository.updateMessage(
@@ -265,9 +332,19 @@ class ChatViewModel(
                             id = id,
                             content = errorText,
                             status = MessageStatus.ERROR,
+                            reasoning = finalReasoning,
+                            toolCalls = finalToolCalls,
                         )
                     }
-                    _uiState.update { it.copy(isSending = false, error = event.error) }
+                    _uiState.update {
+                        it.copy(
+                            isSending = false,
+                            error = event.error,
+                            pendingReasoning = null,
+                            pendingToolCalls = emptyList(),
+                            activeToolName = null,
+                        )
+                    }
                 }
             }
         }

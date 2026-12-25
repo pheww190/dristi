@@ -1,5 +1,6 @@
 package com.dristi.app.ui.history
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -61,6 +63,7 @@ import com.dristi.app.data.chat.Conversation
 import com.dristi.app.ui.components.ConfirmDialog
 import com.dristi.app.ui.components.ConversationRow
 import com.dristi.app.ui.theme.DristiRadii
+import com.dristi.app.ui.theme.dristiLogoRes
 import java.util.Calendar
 
 private enum class TimeBucket(val labelRes: Int) {
@@ -68,11 +71,6 @@ private enum class TimeBucket(val labelRes: Int) {
     LAST_7_DAYS(R.string.history_section_last_7_days),
     OLDER(R.string.history_section_older),
 }
-
-private data class DrawerInfoDialog(
-    val titleRes: Int,
-    val messageRes: Int,
-)
 
 @Composable
 fun HistoryDrawerContent(
@@ -82,14 +80,15 @@ fun HistoryDrawerContent(
     onSelectConversation: (String) -> Unit,
     onRenameConversation: (id: String, title: String) -> Unit,
     onDeleteConversation: (String) -> Unit,
-    onOpenTools: () -> Unit,
+    onOpenPermissions: () -> Unit,
+    onOpenScheduledTasks: () -> Unit,
+    onOpenLively: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val drawerWidth = (LocalConfiguration.current.screenWidthDp * 0.78f).dp
     var renameTarget by remember { mutableStateOf<Conversation?>(null) }
     var deleteTarget by remember { mutableStateOf<Conversation?>(null) }
-    var infoDialog by remember { mutableStateOf<DrawerInfoDialog?>(null) }
     var searchExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
 
@@ -124,62 +123,29 @@ fun HistoryDrawerContent(
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            // 1. Header row
+            // 1. Header row (avatar + "Dristi" only)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(DristiRadii.Card))
-                    .clickable(
-                        onClick = {
-                            infoDialog = DrawerInfoDialog(
-                                titleRes = R.string.drawer_workspace_info_title,
-                                messageRes = R.string.drawer_workspace_info_message,
-                            )
-                        },
-                    )
                     .padding(vertical = 8.dp, horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
+                Image(
+                    painter = painterResource(dristiLogoRes()),
+                    contentDescription = stringResource(R.string.app_name),
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(DristiRadii.Avatar))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.workspace_initials),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
+                        .clip(RoundedCornerShape(DristiRadii.Avatar)),
+                )
                 Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = stringResource(R.string.drawer_org_name),
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            painter = painterResource(R.drawable.ic_chevron_down),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.drawer_workspace_subtitle),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.drawer_org_name),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -221,41 +187,21 @@ fun HistoryDrawerContent(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 3. Nav rows
+            // 3. Nav rows: Permissions, Scheduled Tasks, Lively
             DrawerNavRow(
-                iconRes = R.drawable.ic_agents,
-                label = stringResource(R.string.drawer_nav_agents),
-                onClick = onOpenTools,
-            )
-            DrawerNavRow(
-                iconRes = R.drawable.ic_folder,
-                label = stringResource(R.string.drawer_nav_projects),
-                onClick = {
-                    infoDialog = DrawerInfoDialog(
-                        titleRes = R.string.drawer_nav_projects,
-                        messageRes = R.string.drawer_info_projects_message,
-                    )
-                },
+                iconRes = R.drawable.ic_shield,
+                label = stringResource(R.string.drawer_nav_permissions),
+                onClick = onOpenPermissions,
             )
             DrawerNavRow(
                 iconRes = R.drawable.ic_schedule,
                 label = stringResource(R.string.drawer_nav_scheduled),
-                onClick = {
-                    infoDialog = DrawerInfoDialog(
-                        titleRes = R.string.drawer_nav_scheduled,
-                        messageRes = R.string.drawer_info_scheduled_message,
-                    )
-                },
+                onClick = onOpenScheduledTasks,
             )
             DrawerNavRow(
-                iconRes = R.drawable.ic_more_horiz,
-                label = stringResource(R.string.drawer_nav_more),
-                onClick = {
-                    infoDialog = DrawerInfoDialog(
-                        titleRes = R.string.drawer_nav_more,
-                        messageRes = R.string.drawer_info_more_message,
-                    )
-                },
+                iconRes = R.drawable.ic_live,
+                label = stringResource(R.string.drawer_nav_lively),
+                onClick = onOpenLively,
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -264,6 +210,7 @@ fun HistoryDrawerContent(
             Spacer(modifier = Modifier.height(8.dp))
 
             if (searchExpanded) {
+                val searchHint = stringResource(R.string.history_search_placeholder)
                 Surface(
                     shape = RoundedCornerShape(DristiRadii.Pill),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -274,7 +221,7 @@ fun HistoryDrawerContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 44.dp)
+                            .heightIn(min = 48.dp)
                             .padding(start = 14.dp, end = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -291,7 +238,7 @@ fun HistoryDrawerContent(
                         ) {
                             if (searchQuery.isEmpty()) {
                                 Text(
-                                    text = stringResource(R.string.history_search_placeholder),
+                                    text = searchHint,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -306,7 +253,9 @@ fun HistoryDrawerContent(
                                     color = MaterialTheme.colorScheme.onSurface,
                                 ),
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .semantics { contentDescription = searchHint },
                             )
                         }
                         IconButton(
@@ -495,19 +444,6 @@ fun HistoryDrawerContent(
                 deleteTarget = null
             },
             onDismiss = { deleteTarget = null },
-        )
-    }
-
-    infoDialog?.let { info ->
-        AlertDialog(
-            onDismissRequest = { infoDialog = null },
-            title = { Text(stringResource(info.titleRes)) },
-            text = { Text(stringResource(info.messageRes)) },
-            confirmButton = {
-                TextButton(onClick = { infoDialog = null }) {
-                    Text(stringResource(R.string.action_close))
-                }
-            },
         )
     }
 }

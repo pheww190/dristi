@@ -31,7 +31,10 @@ import androidx.compose.ui.unit.dp
 import com.dristi.app.R
 
 @Composable
-fun TypingBubble(modifier: Modifier = Modifier) {
+fun TypingBubble(
+    modifier: Modifier = Modifier,
+    showAvatar: Boolean = true,
+) {
     val thinkingDesc = stringResource(R.string.chat_thinking)
     val transition = rememberInfiniteTransition(label = "typing")
     val dot1 by transition.animateFloat(
@@ -69,8 +72,10 @@ fun TypingBubble(modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.Start,
         verticalAlignment = Alignment.Bottom,
     ) {
-        AssistantAvatar()
-        Spacer(modifier = Modifier.width(8.dp))
+        if (showAvatar) {
+            AssistantAvatar()
+            Spacer(modifier = Modifier.width(8.dp))
+        }
         Surface(
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 4.dp, bottomEnd = 20.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHighest,

@@ -5,6 +5,7 @@ import com.dristi.app.data.chat.ChatDatabase
 import com.dristi.app.data.chat.ChatRepository
 import com.dristi.app.data.chat.OpenAiChatService
 import com.dristi.app.data.settings.SettingsRepository
+import com.dristi.app.data.settings.ToolPermissionStore
 import com.dristi.app.domain.chat.ChatService
 import com.dristi.app.domain.tools.ToolRegistry
 import com.dristi.app.platform.permissions.PermissionChecker
@@ -15,6 +16,7 @@ import com.dristi.app.platform.tools.DismissNotificationTool
 import com.dristi.app.platform.tools.DndTool
 import com.dristi.app.platform.tools.ListNotificationsTool
 import com.dristi.app.platform.tools.ReadSmsTool
+import com.dristi.app.platform.tools.SendNotificationTool
 import com.dristi.app.platform.tools.SendSmsTool
 import com.dristi.app.platform.tools.SettingsTool
 import com.dristi.app.platform.tools.TimerTool
@@ -25,6 +27,10 @@ class AppContainer(context: Context) {
 
     val settingsRepository: SettingsRepository by lazy {
         SettingsRepository(appContext)
+    }
+
+    val toolPermissionStore: ToolPermissionStore by lazy {
+        ToolPermissionStore(appContext)
     }
 
     val chatDatabase: ChatDatabase by lazy {
@@ -41,11 +47,12 @@ class AppContainer(context: Context) {
 
     val toolRegistry: ToolRegistry by lazy {
         ToolRegistry(
-            listOf(
+            tools = listOf(
                 AlarmTool(appContext),
                 TimerTool(appContext),
                 DndTool(appContext),
                 VolumeTool(appContext),
+                SendNotificationTool(appContext, permissionChecker),
                 ListNotificationsTool(permissionChecker),
                 DismissNotificationTool(permissionChecker),
                 SettingsTool(appContext),
@@ -54,6 +61,7 @@ class AppContainer(context: Context) {
                 ReadSmsTool(appContext, permissionChecker),
                 SendSmsTool(appContext, permissionChecker),
             ),
+            permissionGate = toolPermissionStore,
         )
     }
 
@@ -61,7 +69,8 @@ class AppContainer(context: Context) {
         OpenAiChatService(
             apiSettingsFlow = settingsRepository.apiSettings,
             toolSchemasProvider = { toolRegistry.schemas() },
-            includeTools = false,
+            toolExecutor = toolRegistry::execute,
+            includeTools = true,
         )
     }
 }

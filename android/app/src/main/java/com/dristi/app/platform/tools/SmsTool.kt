@@ -5,9 +5,10 @@ import android.content.Context
 import android.os.Build
 import android.provider.Telephony
 import android.telephony.SmsManager
-import com.dristi.app.core.error.DristiError
+import com.dristi.app.core.error.AppError
 import com.dristi.app.domain.tools.SpecialAccess
 import com.dristi.app.domain.tools.Tool
+import com.dristi.app.domain.tools.ToolPermissions
 import com.dristi.app.domain.tools.ToolResult
 import com.dristi.app.domain.tools.schema.JsonSchema
 import com.dristi.app.platform.permissions.PermissionChecker
@@ -23,6 +24,7 @@ class ReadSmsTool(
     private val permissionChecker: PermissionChecker,
 ) : Tool {
     override val name = "read_sms"
+    override val permissionId = ToolPermissions.SMS_READ
     override val description = "Reads recent SMS messages from the inbox."
     override val permission: String = Manifest.permission.READ_SMS
     override val specialAccess = SpecialAccess.NONE
@@ -40,7 +42,7 @@ class ReadSmsTool(
 
     override suspend fun execute(args: JsonObject): ToolResult {
         if (!permissionChecker.isRuntimeGranted(permission)) {
-            return ToolResult.Failure(DristiError.PermissionDenied(permission))
+            return ToolResult.Failure(AppError.PermissionDenied(permission))
         }
 
         val limit = (args["limit"] as? JsonPrimitive)?.intOrNull ?: 10
@@ -83,6 +85,7 @@ class SendSmsTool(
     private val permissionChecker: PermissionChecker,
 ) : Tool {
     override val name = "send_sms"
+    override val permissionId = ToolPermissions.SMS_SEND
     override val description = "Sends an SMS message to a phone number."
     override val permission: String = Manifest.permission.SEND_SMS
     override val specialAccess = SpecialAccess.NONE
@@ -104,19 +107,19 @@ class SendSmsTool(
     @Suppress("DEPRECATION")
     override suspend fun execute(args: JsonObject): ToolResult {
         if (!permissionChecker.isRuntimeGranted(permission)) {
-            return ToolResult.Failure(DristiError.PermissionDenied(permission))
+            return ToolResult.Failure(AppError.PermissionDenied(permission))
         }
 
         val number = (args["number"] as? JsonPrimitive)?.contentOrNull?.trim()
-            ?: return ToolResult.Failure(DristiError.InvalidArguments(name, "Missing string 'number'"))
+            ?: return ToolResult.Failure(AppError.InvalidArguments(name, "Missing string 'number'"))
         val body = (args["body"] as? JsonPrimitive)?.contentOrNull?.trim()
-            ?: return ToolResult.Failure(DristiError.InvalidArguments(name, "Missing string 'body'"))
+            ?: return ToolResult.Failure(AppError.InvalidArguments(name, "Missing string 'body'"))
 
         val smsManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             context.getSystemService(SmsManager::class.java)
         } else {
             SmsManager.getDefault()
-        } ?: return ToolResult.Failure(DristiError.ToolFailed(name, "SmsManager unavailable"))
+        } ?: return ToolResult.Failure(AppError.ToolFailed(name, "SmsManager unavailable"))
 
         val parts = smsManager.divideMessage(body)
         if (parts.size > 1) {

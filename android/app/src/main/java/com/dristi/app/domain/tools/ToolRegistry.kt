@@ -1,6 +1,6 @@
 package com.dristi.app.domain.tools
 
-import com.dristi.app.core.error.DristiError
+import com.dristi.app.core.error.AppError
 import com.dristi.app.domain.tools.schema.JsonSchema
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -11,6 +11,7 @@ import kotlinx.serialization.json.intOrNull
 
 class ToolRegistry(
     private val tools: List<Tool>,
+    private val permissionGate: ToolPermissionGate,
 ) {
     private val byName: Map<String, Tool> = tools.associateBy { it.name }
 
@@ -28,7 +29,11 @@ class ToolRegistry(
 
     suspend fun execute(name: String, args: JsonObject): ToolResult {
         val tool = byName[name]
-            ?: return ToolResult.Failure(DristiError.InvalidArguments(name, "Unknown tool"))
+            ?: return ToolResult.Failure(AppError.InvalidArguments(name, "Unknown tool"))
+
+        if (!permissionGate.isEnabled(tool.permissionId)) {
+            return ToolResult.Failure(AppError.PermissionDenied(tool.permissionId))
+        }
 
         val validationError = validateArguments(tool, args)
         if (validationError != null) {
@@ -40,20 +45,20 @@ class ToolRegistry(
         } catch (e: SecurityException) {
             val permission = tool.permission
             if (permission != null) {
-                ToolResult.Failure(DristiError.PermissionDenied(permission))
+                ToolResult.Failure(AppError.PermissionDenied(permission))
             } else if (tool.specialAccess != SpecialAccess.NONE) {
-                ToolResult.Failure(DristiError.SpecialAccessMissing(tool.specialAccess))
+                ToolResult.Failure(AppError.SpecialAccessMissing(tool.specialAccess))
             } else {
-                ToolResult.Failure(DristiError.ToolFailed(tool.name, e.message ?: "Security error"))
+                ToolResult.Failure(AppError.ToolFailed(tool.name, e.message ?: "Security error"))
             }
         } catch (e: Exception) {
             ToolResult.Failure(
-                DristiError.ToolFailed(tool.name, e.message ?: e.javaClass.simpleName),
+                AppError.ToolFailed(tool.name, e.message ?: e.javaClass.simpleName),
             )
         }
     }
 
-    internal fun validateArguments(tool: Tool, args: JsonObject): DristiError.InvalidArguments? {
+    internal fun validateArguments(tool: Tool, args: JsonObject): AppError.InvalidArguments? {
         val required = (tool.params["required"] as? JsonArray)
             ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
             .orEmpty()
@@ -62,7 +67,7 @@ class ToolRegistry(
         for (key in required) {
             val value = args[key]
             if (value == null || value is JsonPrimitive && value.isString && value.content.isBlank()) {
-                return DristiError.InvalidArguments(tool.name, "Missing required argument '$key'")
+                return AppError.InvalidArguments(tool.name, "Missing required argument '$key'")
             }
         }
 
@@ -70,17 +75,17 @@ class ToolRegistry(
             val propSchema = properties[key] as? JsonObject ?: continue
             val expectedType = (propSchema["type"] as? JsonPrimitive)?.contentOrNull ?: continue
             val primitive = value as? JsonPrimitive
-                ?: return DristiError.InvalidArguments(tool.name, "Argument '$key' must be $expectedType")
+                ?: return AppError.InvalidArguments(tool.name, "Argument '$key' must be $expectedType")
 
             when (expectedType) {
                 "string" -> {
                     if (!primitive.isString) {
-                        return DristiError.InvalidArguments(tool.name, "Argument '$key' must be a string")
+                        return AppError.InvalidArguments(tool.name, "Argument '$key' must be a string")
                     }
                     val allowed = (propSchema["enum"] as? JsonArray)
                         ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
                     if (!allowed.isNullOrEmpty() && primitive.content !in allowed) {
-                        return DristiError.InvalidArguments(
+                        return AppError.InvalidArguments(
                             tool.name,
                             "Argument '$key' must be one of ${allowed.joinToString(", ")}",
                         )
@@ -88,19 +93,19 @@ class ToolRegistry(
                 }
                 "integer" -> {
                     val intValue = primitive.intOrNull
-                        ?: return DristiError.InvalidArguments(tool.name, "Argument '$key' must be an integer")
+                        ?: return AppError.InvalidArguments(tool.name, "Argument '$key' must be an integer")
                     val min = (propSchema["minimum"] as? JsonPrimitive)?.intOrNull
                     val max = (propSchema["maximum"] as? JsonPrimitive)?.intOrNull
                     if (min != null && intValue < min) {
-                        return DristiError.InvalidArguments(tool.name, "Argument '$key' must be >= $min")
+                        return AppError.InvalidArguments(tool.name, "Argument '$key' must be >= $min")
                     }
                     if (max != null && intValue > max) {
-                        return DristiError.InvalidArguments(tool.name, "Argument '$key' must be <= $max")
+                        return AppError.InvalidArguments(tool.name, "Argument '$key' must be <= $max")
                     }
                 }
                 "boolean" -> {
                     if (primitive.booleanOrNull == null) {
-                        return DristiError.InvalidArguments(tool.name, "Argument '$key' must be a boolean")
+                        return AppError.InvalidArguments(tool.name, "Argument '$key' must be a boolean")
                     }
                 }
             }

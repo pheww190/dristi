@@ -2,9 +2,10 @@ package com.dristi.app.platform.tools
 
 import android.app.NotificationManager
 import android.content.Context
-import com.dristi.app.core.error.DristiError
+import com.dristi.app.core.error.AppError
 import com.dristi.app.domain.tools.SpecialAccess
 import com.dristi.app.domain.tools.Tool
+import com.dristi.app.domain.tools.ToolPermissions
 import com.dristi.app.domain.tools.ToolResult
 import com.dristi.app.domain.tools.schema.JsonSchema
 import kotlinx.serialization.json.JsonObject
@@ -13,6 +14,7 @@ import kotlinx.serialization.json.booleanOrNull
 
 class DndTool(private val context: Context) : Tool {
     override val name = "set_dnd"
+    override val permissionId = ToolPermissions.SYSTEM_DND
     override val description = "Enables or disables Do Not Disturb mode."
     override val permission: String? = null
     override val specialAccess = SpecialAccess.DND
@@ -31,13 +33,13 @@ class DndTool(private val context: Context) : Tool {
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val enabled = (args["enabled"] as? JsonPrimitive)?.booleanOrNull
-            ?: return ToolResult.Failure(DristiError.InvalidArguments(name, "Missing boolean 'enabled'"))
+            ?: return ToolResult.Failure(AppError.InvalidArguments(name, "Missing boolean 'enabled'"))
 
         val manager = context.getSystemService(NotificationManager::class.java)
-            ?: return ToolResult.Failure(DristiError.ToolFailed(name, "NotificationManager unavailable"))
+            ?: return ToolResult.Failure(AppError.ToolFailed(name, "NotificationManager unavailable"))
 
         if (!manager.isNotificationPolicyAccessGranted) {
-            return ToolResult.Failure(DristiError.SpecialAccessMissing(SpecialAccess.DND))
+            return ToolResult.Failure(AppError.SpecialAccessMissing(SpecialAccess.DND))
         }
 
         val filter = if (enabled) {

@@ -11,16 +11,20 @@ import androidx.navigation.compose.rememberNavController
 import com.dristi.app.DristiApp
 import com.dristi.app.ui.chat.ChatScreen
 import com.dristi.app.ui.chat.ChatViewModel
+import com.dristi.app.ui.lively.LivelyScreen
+import com.dristi.app.ui.permissions.PermissionsScreen
+import com.dristi.app.ui.permissions.PermissionsViewModel
+import com.dristi.app.ui.scheduled.ScheduledTasksScreen
 import com.dristi.app.ui.settings.SettingsScreen
 import com.dristi.app.ui.settings.SettingsViewModel
 import com.dristi.app.ui.theme.ThemeMode
-import com.dristi.app.ui.tools.ToolsScreen
-import com.dristi.app.ui.tools.ToolsViewModel
 
 sealed class DristiRoute(val route: String) {
     data object Chat : DristiRoute("chat")
+    data object Permissions : DristiRoute("permissions")
+    data object ScheduledTasks : DristiRoute("scheduled_tasks")
+    data object Lively : DristiRoute("lively")
     data object Settings : DristiRoute("settings")
-    data object Tools : DristiRoute("tools")
 }
 
 @Composable
@@ -56,8 +60,37 @@ fun DristiNavHost(
                 onSelectConversation = viewModel::selectConversation,
                 onRenameConversation = viewModel::renameConversation,
                 onDeleteConversation = viewModel::deleteConversation,
-                onOpenTools = { navController.navigate(DristiRoute.Tools.route) },
+                onOpenPermissions = { navController.navigate(DristiRoute.Permissions.route) },
+                onOpenScheduledTasks = { navController.navigate(DristiRoute.ScheduledTasks.route) },
+                onOpenLively = { navController.navigate(DristiRoute.Lively.route) },
                 onOpenSettings = { navController.navigate(DristiRoute.Settings.route) },
+            )
+        }
+
+        composable(DristiRoute.Permissions.route) {
+            val viewModel: PermissionsViewModel = viewModel(
+                factory = PermissionsViewModel.Factory(
+                    toolPermissionStore = container.toolPermissionStore,
+                ),
+            )
+            val enabledIds by viewModel.enabledIds.collectAsStateWithLifecycle()
+            PermissionsScreen(
+                enabledToolPermissionIds = enabledIds,
+                permissionChecker = container.permissionChecker,
+                onSetToolPermission = viewModel::setToolPermission,
+                onBackClick = { navController.popBackStack() },
+            )
+        }
+
+        composable(DristiRoute.ScheduledTasks.route) {
+            ScheduledTasksScreen(
+                onBackClick = { navController.popBackStack() },
+            )
+        }
+
+        composable(DristiRoute.Lively.route) {
+            LivelyScreen(
+                onBackClick = { navController.popBackStack() },
             )
         }
 
@@ -71,10 +104,7 @@ fun DristiNavHost(
             SettingsScreen(
                 uiState = uiState,
                 themeMode = themeMode,
-                tools = container.toolRegistry.all(),
-                permissionChecker = container.permissionChecker,
                 onCycleTheme = onCycleTheme,
-                onOpenTools = { navController.navigate(DristiRoute.Tools.route) },
                 onApiKeyChange = viewModel::onApiKeyChange,
                 onEndpointUrlChange = viewModel::onEndpointUrlChange,
                 onModelChange = viewModel::onModelChange,
@@ -83,27 +113,6 @@ fun DristiNavHost(
                 onClearClick = viewModel::clearApiKey,
                 onSelectLanguage = viewModel::selectLanguage,
                 onConsumeFeedback = viewModel::consumeFeedback,
-                onBackClick = { navController.popBackStack() },
-            )
-        }
-
-        composable(DristiRoute.Tools.route) {
-            val viewModel: ToolsViewModel = viewModel(
-                factory = ToolsViewModel.Factory(
-                    context = context,
-                    toolRegistry = container.toolRegistry,
-                    permissionChecker = container.permissionChecker,
-                ),
-            )
-            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            ToolsScreen(
-                uiState = uiState,
-                permissionChecker = container.permissionChecker,
-                onRefreshPermissions = viewModel::refreshPermissions,
-                onPermissionRequested = viewModel::markPermissionAsked,
-                onParamChange = viewModel::onParamChange,
-                onFormatArgsSummary = viewModel::formatArgsSummary,
-                onRunTool = viewModel::runTool,
                 onBackClick = { navController.popBackStack() },
             )
         }

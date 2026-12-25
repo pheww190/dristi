@@ -1,6 +1,5 @@
 package com.dristi.app.ui.settings
 
-import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipDescription
@@ -10,8 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,10 +53,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -78,35 +75,20 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dristi.app.R
 import com.dristi.app.data.settings.SettingsRepository
-import com.dristi.app.domain.tools.SpecialAccess
-import com.dristi.app.domain.tools.Tool
-import com.dristi.app.platform.permissions.PermissionChecker
-import com.dristi.app.platform.permissions.PermissionState
 import com.dristi.app.ui.components.ConfirmDialog
 import com.dristi.app.ui.theme.DristiRadii
 import com.dristi.app.ui.theme.ThemeMode
+import com.dristi.app.ui.theme.dristiLogoRes
 import kotlinx.coroutines.launch
-
-private data class PermissionEntry(
-    val permission: String?,
-    val specialAccess: SpecialAccess,
-    val usedByTools: List<String>,
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     uiState: SettingsUiState,
     themeMode: ThemeMode,
-    tools: List<Tool>,
-    permissionChecker: PermissionChecker,
     onCycleTheme: () -> Unit,
-    onOpenTools: () -> Unit,
     onApiKeyChange: (String) -> Unit,
     onEndpointUrlChange: (String) -> Unit,
     onModelChange: (String) -> Unit,
@@ -118,43 +100,12 @@ fun SettingsScreen(
     onBackClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val activity = context as? Activity
-    val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     var showProfileSheet by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
-    var showPermissionsSheet by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
-    var permissionRefreshTick by remember { mutableIntStateOf(0) }
-    var pendingPermission by remember { mutableStateOf<String?>(null) }
-
-    val permissionEntries = remember(tools) { buildPermissionEntries(tools) }
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) {
-        pendingPermission?.let { permissionChecker.markAsked(it) }
-        pendingPermission = null
-        permissionRefreshTick++
-    }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                permissionRefreshTick++
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    val grantedCount = remember(permissionEntries, permissionRefreshTick) {
-        permissionEntries.count { entry ->
-            entryState(entry, permissionChecker, activity) == PermissionState.Granted
-        }
-    }
 
     val savedMessage = stringResource(R.string.settings_saved)
     val clearedMessage = stringResource(R.string.settings_cleared)
@@ -237,19 +188,14 @@ fun SettingsScreen(
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
+                    Image(
+                        painter = painterResource(dristiLogoRes()),
+                        contentDescription = stringResource(R.string.app_name),
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(RoundedCornerShape(DristiRadii.Avatar))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.workspace_initials),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
+                            .clip(RoundedCornerShape(DristiRadii.Avatar)),
+                    )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -301,33 +247,6 @@ fun SettingsScreen(
                     onClick = { showLanguageDialog = true },
                     trailingIcon = painterResource(R.drawable.ic_chevron_right),
                 )
-                RowDivider()
-                SettingsRow(
-                    leadingPainter = painterResource(R.drawable.ic_group),
-                    label = stringResource(R.string.settings_row_members),
-                    value = stringResource(R.string.settings_members_count, tools.size),
-                    onClick = onOpenTools,
-                    trailingIcon = painterResource(R.drawable.ic_chevron_right),
-                )
-                RowDivider()
-                SettingsRow(
-                    leadingPainter = painterResource(R.drawable.ic_workspaces),
-                    label = stringResource(R.string.settings_row_workspaces),
-                    value = if (permissionEntries.isNotEmpty()) {
-                        stringResource(
-                            R.string.permissions_summary_granted,
-                            grantedCount,
-                            permissionEntries.size,
-                        )
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        permissionRefreshTick++
-                        showPermissionsSheet = true
-                    },
-                    trailingIcon = painterResource(R.drawable.ic_chevron_right),
-                )
             }
 
             // 4. "App"
@@ -359,7 +278,10 @@ fun SettingsScreen(
                         }
                     },
                 )
-                RowDivider()
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(start = 56.dp),
+                )
                 SettingsRow(
                     leadingPainter = painterResource(R.drawable.ic_shield),
                     label = stringResource(R.string.settings_row_privacy),
@@ -599,72 +521,6 @@ fun SettingsScreen(
         )
     }
 
-    if (showPermissionsSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showPermissionsSheet = false },
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.permissions_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-
-                if (permissionEntries.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.permissions_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 16.dp),
-                    )
-                } else {
-                    GroupedCard {
-                        permissionEntries.forEachIndexed { index, entry ->
-                            val state = remember(entry, permissionRefreshTick) {
-                                entryState(entry, permissionChecker, activity)
-                            }
-                            if (index > 0) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            }
-                            PermissionSheetRow(
-                                entry = entry,
-                                state = state,
-                                onActionClick = {
-                                    when {
-                                        entry.specialAccess != SpecialAccess.NONE -> {
-                                            permissionChecker.buildSpecialAccessIntent(entry.specialAccess)
-                                                ?.let { context.startActivity(it) }
-                                        }
-                                        entry.permission != null && state == PermissionState.PermanentlyDenied -> {
-                                            context.startActivity(permissionChecker.buildAppSettingsIntent())
-                                        }
-                                        entry.permission != null -> {
-                                            pendingPermission = entry.permission
-                                            permissionLauncher.launch(entry.permission)
-                                        }
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-        }
-    }
-
     if (showSignOutConfirm) {
         ConfirmDialog(
             title = stringResource(R.string.settings_sign_out_title),
@@ -711,14 +567,6 @@ private fun GroupedCard(
     ) {
         Column(modifier = Modifier.fillMaxWidth(), content = content)
     }
-}
-
-@Composable
-private fun RowDivider() {
-    HorizontalDivider(
-        color = MaterialTheme.colorScheme.outlineVariant,
-        modifier = Modifier.padding(start = 56.dp),
-    )
 }
 
 @Composable
@@ -784,121 +632,6 @@ private fun SettingsRow(
             )
         }
     }
-}
-
-@Composable
-private fun PermissionSheetRow(
-    entry: PermissionEntry,
-    state: PermissionState,
-    onActionClick: () -> Unit,
-) {
-    val name = when (entry.specialAccess) {
-        SpecialAccess.DND -> stringResource(R.string.tools_special_dnd)
-        SpecialAccess.NOTIFICATION_LISTENER -> stringResource(R.string.tools_special_notifications)
-        SpecialAccess.NONE -> entry.permission.orEmpty().substringAfterLast('.')
-    }
-    val statusText = when (state) {
-        PermissionState.Granted -> stringResource(R.string.permissions_status_granted)
-        PermissionState.PermanentlyDenied -> stringResource(R.string.permissions_status_permanently_denied)
-        PermissionState.Denied,
-        PermissionState.NotAsked,
-        -> stringResource(R.string.permissions_status_denied)
-    }
-    val statusColor = if (state == PermissionState.Granted) {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    } else {
-        MaterialTheme.colorScheme.error
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = statusText,
-                style = MaterialTheme.typography.labelMedium,
-                color = statusColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (entry.usedByTools.isNotEmpty()) {
-                Text(
-                    text = stringResource(
-                        R.string.permissions_used_by,
-                        entry.usedByTools.joinToString(", "),
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (state != PermissionState.Granted) {
-            Spacer(modifier = Modifier.width(8.dp))
-            TextButton(
-                onClick = onActionClick,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(
-                    text = stringResource(
-                        if (entry.specialAccess != SpecialAccess.NONE ||
-                            state == PermissionState.PermanentlyDenied
-                        ) {
-                            R.string.action_open_settings
-                        } else {
-                            R.string.action_grant
-                        },
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-        }
-    }
-}
-
-private fun buildPermissionEntries(tools: List<Tool>): List<PermissionEntry> {
-    val runtimeMap = linkedMapOf<String, MutableList<String>>()
-    val specialMap = linkedMapOf<SpecialAccess, MutableList<String>>()
-
-    for (tool in tools) {
-        tool.permission?.let { perm ->
-            runtimeMap.getOrPut(perm) { mutableListOf() }.add(tool.name)
-        }
-        if (tool.specialAccess != SpecialAccess.NONE) {
-            specialMap.getOrPut(tool.specialAccess) { mutableListOf() }.add(tool.name)
-        }
-    }
-
-    val entries = mutableListOf<PermissionEntry>()
-    runtimeMap.forEach { (perm, names) ->
-        entries.add(PermissionEntry(permission = perm, specialAccess = SpecialAccess.NONE, usedByTools = names))
-    }
-    specialMap.forEach { (access, names) ->
-        entries.add(PermissionEntry(permission = null, specialAccess = access, usedByTools = names))
-    }
-    return entries
-}
-
-private fun entryState(
-    entry: PermissionEntry,
-    permissionChecker: PermissionChecker,
-    activity: Activity?,
-): PermissionState = when {
-    entry.specialAccess != SpecialAccess.NONE -> permissionChecker.getSpecialAccessState(entry.specialAccess)
-    entry.permission != null -> permissionChecker.getRuntimeState(entry.permission, activity)
-    else -> PermissionState.Granted
 }
 
 private fun openExternalUrl(context: Context, url: String): Boolean {

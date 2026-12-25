@@ -3,9 +3,10 @@ package com.dristi.app.platform.tools
 import android.content.Context
 import android.content.Intent
 import android.provider.AlarmClock
-import com.dristi.app.core.error.DristiError
+import com.dristi.app.core.error.AppError
 import com.dristi.app.domain.tools.SpecialAccess
 import com.dristi.app.domain.tools.Tool
+import com.dristi.app.domain.tools.ToolPermissions
 import com.dristi.app.domain.tools.ToolResult
 import com.dristi.app.domain.tools.schema.JsonSchema
 import kotlinx.serialization.json.JsonObject
@@ -15,6 +16,7 @@ import kotlinx.serialization.json.intOrNull
 
 class TimerTool(private val context: Context) : Tool {
     override val name = "set_timer"
+    override val permissionId = ToolPermissions.CLOCK_TIMERS
     override val description = "Starts a countdown timer using the device clock app."
     override val permission: String? = null
     override val specialAccess = SpecialAccess.NONE
@@ -35,7 +37,7 @@ class TimerTool(private val context: Context) : Tool {
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val seconds = (args["seconds"] as? JsonPrimitive)?.intOrNull
-            ?: return ToolResult.Failure(DristiError.InvalidArguments(name, "Missing integer 'seconds'"))
+            ?: return ToolResult.Failure(AppError.InvalidArguments(name, "Missing integer 'seconds'"))
         val label = (args["label"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
 
         val intent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
@@ -48,7 +50,7 @@ class TimerTool(private val context: Context) : Tool {
         }
 
         if (intent.resolveActivity(context.packageManager) == null) {
-            return ToolResult.Failure(DristiError.ToolFailed(name, "No clock app available to handle timers"))
+            return ToolResult.Failure(AppError.ToolFailed(name, "No clock app available to handle timers"))
         }
 
         context.startActivity(intent)
