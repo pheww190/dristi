@@ -2,6 +2,7 @@ package com.dristi.app.ui.chat
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -34,7 +36,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -69,18 +73,22 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dristi.app.R
 import com.dristi.app.data.chat.MessageStatus
 import com.dristi.app.data.voice.SttSessionFactory
 import com.dristi.app.domain.lively.SttEngine
+import com.dristi.app.domain.tools.ConfirmationCoordinator
 import com.dristi.app.platform.audio.OneShotDictation
 import com.dristi.app.ui.components.AssistantAvatar
+import com.dristi.app.ui.components.ConfirmDialog
 import com.dristi.app.ui.components.ErrorBanner
 import com.dristi.app.ui.components.MessageBubble
 import com.dristi.app.ui.components.ToolTraceDropdown
@@ -96,6 +104,7 @@ fun ChatScreen(
     uiState: ChatUiState,
     sttSessionFactory: SttSessionFactory? = null,
     apiKeyProvider: (suspend () -> String)? = null,
+    confirmationCoordinator: ConfirmationCoordinator? = null,
     onInputChange: (String) -> Unit,
     onSuggestionClick: (String) -> Unit,
     onSendClick: () -> Unit,
@@ -107,7 +116,10 @@ fun ChatScreen(
     onOpenPermissions: () -> Unit,
     onOpenScheduledTasks: () -> Unit,
     onOpenLively: () -> Unit,
+    onOpenDocuments: () -> Unit = {},
     onOpenSettings: () -> Unit,
+    onAttachDocumentUri: (Uri) -> Unit = {},
+    onClearAttachedDocument: () -> Unit = {},
     onSelectSttEngine: (SttEngine) -> Unit = {},
     onSetDictating: (Boolean) -> Unit = {},
     onDictationResult: (String) -> Unit = {},
@@ -156,6 +168,14 @@ fun ChatScreen(
         }
     }
 
+    val attachDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            onAttachDocumentUri(uri)
+        }
+    }
+
     val handleMicClick: () -> Unit = {
         if (uiState.isDictating) {
             stopDictation()
@@ -171,6 +191,15 @@ fun ChatScreen(
             }
         }
     }
+
+    DisposableEffect(confirmationCoordinator) {
+        confirmationCoordinator?.setUiAttached(true)
+        onDispose {
+            confirmationCoordinator?.setUiAttached(false)
+        }
+    }
+
+    val pendingConfirmation = confirmationCoordinator?.pending?.collectAsStateWithLifecycle()?.value
 
     val currentIsDictating by rememberUpdatedState(uiState.isDictating)
     DisposableEffect(lifecycleOwner, dictation) {
@@ -226,6 +255,12 @@ fun ChatScreen(
                     scope.launch {
                         drawerState.close()
                         onOpenLively()
+                    }
+                },
+                onOpenDocuments = {
+                    scope.launch {
+                        drawerState.close()
+                        onOpenDocuments()
                     }
                 },
                 onOpenSettings = {
@@ -302,12 +337,65 @@ fun ChatScreen(
                             )
                         }
                     }
+                    if (uiState.isAttachingDocument || uiState.attachedDocument != null) {
+                        Surface(
+                            shape = RoundedCornerShape(DristiRadii.Pill),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (uiState.isAttachingDocument) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.documents_status_processing),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                } else {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_description),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "${stringResource(R.string.documents_attached_prefix)} ${uiState.attachedDocument?.title.orEmpty()}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    IconButton(
+                                        onClick = onClearAttachedDocument,
+                                        modifier = Modifier.size(28.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Close,
+                                            contentDescription = stringResource(R.string.documents_cd_remove_attachment),
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     ChatComposer(
                         value = uiState.input,
                         isSending = uiState.isSending,
                         isDictating = uiState.isDictating,
                         selectedEngine = uiState.sttEngine,
                         onValueChange = onInputChange,
+                        onAttachClick = {
+                            attachDocumentLauncher.launch(arrayOf("application/pdf", "image/*", "image/tiff"))
+                        },
                         onMicClick = handleMicClick,
                         onSelectSttEngine = onSelectSttEngine,
                         onSendClick = onSendClick,
@@ -316,7 +404,7 @@ fun ChatScreen(
             },
         ) { innerPadding ->
             if (uiState.messages.isEmpty() && !showTyping) {
-                val logoAlpha = if (LocalIsDarkTheme.current) 0.28f else 0.20f
+                val logoAlpha = if (LocalIsDarkTheme.current) 0.40f else 0.26f
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -393,6 +481,17 @@ fun ChatScreen(
             }
         }
     }
+
+    pendingConfirmation?.let { req ->
+        ConfirmDialog(
+            title = req.title,
+            message = req.message,
+            confirmLabel = req.confirmLabel,
+            dismissLabel = stringResource(R.string.action_cancel),
+            onConfirm = { confirmationCoordinator?.respond(req.id, true) },
+            onDismiss = { confirmationCoordinator?.respond(req.id, false) },
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -403,6 +502,7 @@ private fun ChatComposer(
     isDictating: Boolean,
     selectedEngine: SttEngine,
     onValueChange: (String) -> Unit,
+    onAttachClick: () -> Unit,
     onMicClick: () -> Unit,
     onSelectSttEngine: (SttEngine) -> Unit,
     onSendClick: () -> Unit,
@@ -464,14 +564,14 @@ private fun ChatComposer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(
-                    onClick = {},
-                    enabled = false,
+                    onClick = onAttachClick,
+                    enabled = !isSending,
                     modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Add,
                         contentDescription = stringResource(R.string.cd_attach),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(24.dp),
                     )
                 }

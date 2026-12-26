@@ -1,0 +1,238 @@
+package com.dristi.app.ui.scheduled
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.dristi.app.data.scheduler.OfflineTaskEntity
+import com.dristi.app.data.scheduler.ScheduledTaskEntity
+import com.dristi.app.data.scheduler.TaskRepository
+import com.dristi.app.data.scheduler.TaskRunEntity
+import com.dristi.app.data.settings.ToolPermissionStore
+import com.dristi.app.domain.scheduler.OfflineToolAllowlist
+import com.dristi.app.domain.scheduler.ScheduleCalculator
+import com.dristi.app.domain.scheduler.ScheduleSpec
+import com.dristi.app.domain.tools.Tool
+import com.dristi.app.domain.tools.ToolRegistry
+import com.dristi.app.platform.scheduler.TaskScheduler
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+
+data class OfflineToolOption(
+    val tool: Tool,
+    val permissionEnabled: Boolean,
+)
+
+data class ScheduledTasksUiState(
+    val aiTasks: List<ScheduledTaskEntity> = emptyList(),
+    val offlineTasks: List<OfflineTaskEntity> = emptyList(),
+    val offlineToolOptions: List<OfflineToolOption> = emptyList(),
+    val selectedTaskRuns: List<TaskRunEntity> = emptyList(),
+    val formError: String? = null,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ScheduledTasksViewModel(
+    private val taskRepository: TaskRepository,
+    private val taskScheduler: TaskScheduler,
+    private val toolRegistry: ToolRegistry,
+    private val toolPermissionStore: ToolPermissionStore,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(ScheduledTasksUiState())
+    val uiState: StateFlow<ScheduledTasksUiState> = _uiState.asStateFlow()
+
+    private val selectedRunTaskId = MutableStateFlow<String?>(null)
+
+    init {
+        viewModelScope.launch {
+            taskRepository.observeScheduledTasks().collectLatest { list ->
+                _uiState.update { it.copy(aiTasks = list) }
+            }
+        }
+        viewModelScope.launch {
+            taskRepository.observeOfflineTasks().collectLatest { list ->
+                _uiState.update { it.copy(offlineTasks = list) }
+            }
+        }
+        viewModelScope.launch {
+            toolPermissionStore.enabledIds.collectLatest { enabledIds ->
+                val options = toolRegistry.all()
+                    .filter { OfflineToolAllowlist.isAllowed(it.name) }
+                    .map { tool ->
+                        OfflineToolOption(
+                            tool = tool,
+                            permissionEnabled = tool.permissionId in enabledIds,
+                        )
+                    }
+                _uiState.update { it.copy(offlineToolOptions = options) }
+            }
+        }
+        viewModelScope.launch {
+            selectedRunTaskId
+                .flatMapLatest { id ->
+                    if (id == null) flowOf(emptyList()) else taskRepository.observeRuns(id, limit = 20)
+                }
+                .collectLatest { runs ->
+                    _uiState.update { it.copy(selectedTaskRuns = runs) }
+                }
+        }
+    }
+
+    fun selectTaskForDetail(taskId: String?) {
+        selectedRunTaskId.value = taskId
+    }
+
+    fun clearFormError() {
+        _uiState.update { it.copy(formError = null) }
+    }
+
+    fun saveAiTask(
+        id: String? = null,
+        title: String,
+        instruction: String,
+        schedule: ScheduleSpec,
+        enabled: Boolean,
+        onSaved: () -> Unit,
+    ) {
+        if (title.isBlank()) {
+            _uiState.update { it.copy(formError = "Enter a task title") }
+            return
+        }
+        if (instruction.isBlank()) {
+            _uiState.update { it.copy(formError = "Enter an instruction") }
+            return
+        }
+        val scheduleErr = ScheduleCalculator.validate(schedule)
+        if (scheduleErr != null) {
+            _uiState.update { it.copy(formError = scheduleErr) }
+            return
+        }
+        viewModelScope.launch {
+            val saved = taskRepository.saveScheduledTask(
+                id = id,
+                title = title,
+                instruction = instruction,
+                schedule = schedule,
+                enabled = enabled,
+            )
+            taskScheduler.scheduleAiTask(saved)
+            _uiState.update { it.copy(formError = null) }
+            onSaved()
+        }
+    }
+
+    fun toggleAiTask(task: ScheduledTaskEntity, enabled: Boolean) {
+        viewModelScope.launch {
+            val updated = taskRepository.setScheduledTaskEnabled(task.id, enabled) ?: return@launch
+            taskScheduler.scheduleAiTask(updated)
+        }
+    }
+
+    fun runAiTaskNow(taskId: String) {
+        taskScheduler.runAiTaskNow(taskId)
+    }
+
+    fun deleteAiTask(taskId: String) {
+        viewModelScope.launch {
+            taskScheduler.cancelAiTask(taskId)
+            taskRepository.deleteScheduledTask(taskId)
+        }
+    }
+
+    fun saveOfflineTask(
+        id: String? = null,
+        title: String,
+        toolName: String,
+        argsJson: String,
+        schedule: ScheduleSpec,
+        enabled: Boolean,
+        onSaved: () -> Unit,
+    ) {
+        if (title.isBlank()) {
+            _uiState.update { it.copy(formError = "Enter a task title") }
+            return
+        }
+        if (!OfflineToolAllowlist.isAllowed(toolName)) {
+            _uiState.update { it.copy(formError = "Selected tool is not offline-capable") }
+            return
+        }
+        val tool = toolRegistry.find(toolName)
+        if (tool == null) {
+            _uiState.update { it.copy(formError = "Unknown tool: $toolName") }
+            return
+        }
+        val parsedArgs: JsonObject = runCatching {
+            Json.parseToJsonElement(argsJson.ifBlank { "{}" }).jsonObject
+        }.getOrElse {
+            _uiState.update { it.copy(formError = "Arguments must be valid JSON") }
+            return
+        }
+        val argErr = toolRegistry.validateArguments(tool, parsedArgs)
+        if (argErr != null) {
+            _uiState.update { it.copy(formError = argErr.detail) }
+            return
+        }
+        val scheduleErr = ScheduleCalculator.validate(schedule)
+        if (scheduleErr != null) {
+            _uiState.update { it.copy(formError = scheduleErr) }
+            return
+        }
+        viewModelScope.launch {
+            val saved = taskRepository.saveOfflineTask(
+                id = id,
+                title = title,
+                toolName = toolName,
+                argsJson = parsedArgs.toString(),
+                schedule = schedule,
+                enabled = enabled,
+            )
+            taskScheduler.scheduleOfflineTask(saved)
+            _uiState.update { it.copy(formError = null) }
+            onSaved()
+        }
+    }
+
+    fun toggleOfflineTask(task: OfflineTaskEntity, enabled: Boolean) {
+        viewModelScope.launch {
+            val updated = taskRepository.setOfflineTaskEnabled(task.id, enabled) ?: return@launch
+            taskScheduler.scheduleOfflineTask(updated)
+        }
+    }
+
+    fun runOfflineTaskNow(taskId: String) {
+        taskScheduler.runOfflineTaskNow(taskId)
+    }
+
+    fun deleteOfflineTask(taskId: String) {
+        viewModelScope.launch {
+            taskScheduler.cancelOfflineTask(taskId)
+            taskRepository.deleteOfflineTask(taskId)
+        }
+    }
+
+    class Factory(
+        private val taskRepository: TaskRepository,
+        private val taskScheduler: TaskScheduler,
+        private val toolRegistry: ToolRegistry,
+        private val toolPermissionStore: ToolPermissionStore,
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            ScheduledTasksViewModel(
+                taskRepository = taskRepository,
+                taskScheduler = taskScheduler,
+                toolRegistry = toolRegistry,
+                toolPermissionStore = toolPermissionStore,
+            ) as T
+    }
+}

@@ -1,8 +1,15 @@
 package com.dristi.app.ui.nav
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -10,8 +17,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.dristi.app.DristiApp
+import com.dristi.app.domain.scheduler.TaskType
 import com.dristi.app.ui.chat.ChatScreen
 import com.dristi.app.ui.chat.ChatViewModel
+import com.dristi.app.ui.documents.DocumentsScreen
+import com.dristi.app.ui.documents.DocumentsViewModel
 import com.dristi.app.ui.lively.LivelyScreen
 import com.dristi.app.ui.lively.LivelySettingsScreen
 import com.dristi.app.ui.lively.LivelySettingsViewModel
@@ -19,6 +29,7 @@ import com.dristi.app.ui.lively.LivelyViewModel
 import com.dristi.app.ui.permissions.PermissionsScreen
 import com.dristi.app.ui.permissions.PermissionsViewModel
 import com.dristi.app.ui.scheduled.ScheduledTasksScreen
+import com.dristi.app.ui.scheduled.ScheduledTasksViewModel
 import com.dristi.app.ui.settings.SettingsScreen
 import com.dristi.app.ui.settings.SettingsViewModel
 import com.dristi.app.ui.theme.ThemeMode
@@ -30,6 +41,7 @@ sealed class DristiRoute(val route: String) {
     data object ScheduledTasks : DristiRoute("scheduled_tasks")
     data object Lively : DristiRoute("lively")
     data object LivelySettings : DristiRoute("lively_settings")
+    data object Documents : DristiRoute("documents")
     data object Settings : DristiRoute("settings")
 }
 
@@ -37,14 +49,33 @@ sealed class DristiRoute(val route: String) {
 fun DristiNavHost(
     themeMode: ThemeMode,
     onCycleTheme: () -> Unit,
+    deepLinkTaskId: String? = null,
+    deepLinkTaskType: TaskType? = null,
+    onConsumeDeepLink: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
     val container = (context.applicationContext as DristiApp).container
 
+    var pendingAttachDocId by remember { mutableStateOf<String?>(null) }
+    var pendingOpenTask by remember { mutableStateOf<Pair<String, TaskType>?>(null) }
+
+    LaunchedEffect(deepLinkTaskId, deepLinkTaskType) {
+        if (!deepLinkTaskId.isNullOrBlank()) {
+            pendingOpenTask = deepLinkTaskId to (deepLinkTaskType ?: TaskType.AI)
+            navController.navigate(DristiRoute.ScheduledTasks.route) {
+                launchSingleTop = true
+            }
+            onConsumeDeepLink()
+        }
+    }
+
     NavHost(
         navController = navController,
         startDestination = DristiRoute.Chat.route,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
     ) {
         composable(DristiRoute.Chat.route) {
             val viewModel: ChatViewModel = viewModel(
@@ -53,8 +84,15 @@ fun DristiNavHost(
                     chatRepository = container.chatRepository,
                     settingsRepository = container.settingsRepository,
                     chatService = container.chatService,
+                    documentRepository = container.documentRepository,
+                    documentPreprocessor = container.documentPreprocessor,
                 ),
             )
+            LaunchedEffect(pendingAttachDocId) {
+                val docId = pendingAttachDocId ?: return@LaunchedEffect
+                viewModel.attachDocumentById(docId)
+                pendingAttachDocId = null
+            }
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val apiKeyProvider: suspend () -> String = remember(container) {
                 { container.settingsRepository.apiKey.first() }
@@ -63,6 +101,7 @@ fun DristiNavHost(
                 uiState = uiState,
                 sttSessionFactory = container.sttClient,
                 apiKeyProvider = apiKeyProvider,
+                confirmationCoordinator = container.confirmationCoordinator,
                 onInputChange = viewModel::onInputChange,
                 onSuggestionClick = viewModel::onSuggestionSelected,
                 onSendClick = viewModel::sendMessage,
@@ -74,7 +113,10 @@ fun DristiNavHost(
                 onOpenPermissions = { navController.navigate(DristiRoute.Permissions.route) },
                 onOpenScheduledTasks = { navController.navigate(DristiRoute.ScheduledTasks.route) },
                 onOpenLively = { navController.navigate(DristiRoute.Lively.route) },
+                onOpenDocuments = { navController.navigate(DristiRoute.Documents.route) },
                 onOpenSettings = { navController.navigate(DristiRoute.Settings.route) },
+                onAttachDocumentUri = viewModel::attachDocumentFromUri,
+                onClearAttachedDocument = viewModel::clearAttachedDocument,
                 onSelectSttEngine = viewModel::selectSttEngine,
                 onSetDictating = viewModel::setDictating,
                 onDictationResult = viewModel::onDictationResult,
@@ -101,7 +143,56 @@ fun DristiNavHost(
         }
 
         composable(DristiRoute.ScheduledTasks.route) {
+            val viewModel: ScheduledTasksViewModel = viewModel(
+                factory = ScheduledTasksViewModel.Factory(
+                    taskRepository = container.taskRepository,
+                    taskScheduler = container.taskScheduler,
+                    toolRegistry = container.toolRegistry,
+                    toolPermissionStore = container.toolPermissionStore,
+                ),
+            )
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val deepLink = pendingOpenTask
             ScheduledTasksScreen(
+                uiState = uiState,
+                initialOpenTaskId = deepLink?.first,
+                initialOpenTaskType = deepLink?.second,
+                onSelectTaskForDetail = viewModel::selectTaskForDetail,
+                onSaveAiTask = viewModel::saveAiTask,
+                onToggleAiTask = viewModel::toggleAiTask,
+                onRunAiTaskNow = viewModel::runAiTaskNow,
+                onDeleteAiTask = viewModel::deleteAiTask,
+                onSaveOfflineTask = viewModel::saveOfflineTask,
+                onToggleOfflineTask = viewModel::toggleOfflineTask,
+                onRunOfflineTaskNow = viewModel::runOfflineTaskNow,
+                onDeleteOfflineTask = viewModel::deleteOfflineTask,
+                onClearFormError = viewModel::clearFormError,
+                onBackClick = {
+                    pendingOpenTask = null
+                    navController.popBackStack()
+                },
+            )
+        }
+
+        composable(DristiRoute.Documents.route) {
+            val viewModel: DocumentsViewModel = viewModel(
+                factory = DocumentsViewModel.Factory(
+                    documentRepository = container.documentRepository,
+                    documentPreprocessor = container.documentPreprocessor,
+                ),
+            )
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            DocumentsScreen(
+                uiState = uiState,
+                onUploadDocument = viewModel::uploadDocument,
+                onRetryDocument = viewModel::retryDocument,
+                onDeleteDocument = viewModel::deleteDocument,
+                onExtractFields = viewModel::extractFields,
+                onAskAboutDocument = { docId ->
+                    pendingAttachDocId = docId
+                    navController.popBackStack(DristiRoute.Chat.route, inclusive = false)
+                },
+                onClearError = viewModel::clearError,
                 onBackClick = { navController.popBackStack() },
             )
         }

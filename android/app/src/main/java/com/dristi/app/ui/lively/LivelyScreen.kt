@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -63,6 +65,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dristi.app.R
 import com.dristi.app.core.error.toUserMessage
+import com.dristi.app.domain.voice.SpeechTextSync
 import com.dristi.app.domain.voice.VoiceSessionState
 import com.dristi.app.platform.audio.BackCameraPreview
 import com.dristi.app.ui.components.ErrorBanner
@@ -313,7 +316,7 @@ fun LivelyScreen(
                     )
                 }
 
-                // Live transcript / reply overlay (visibility controlled by left button; always saved to DB)
+                // Live transcript / speech-synced reply overlay (always saved to DB)
                 androidx.compose.animation.AnimatedVisibility(
                     visible = uiState.liveTextEnabled && (
                         uiState.voice.partialTranscript.isNotBlank() ||
@@ -326,16 +329,38 @@ fun LivelyScreen(
                         .fillMaxWidth()
                         .padding(12.dp),
                 ) {
+                    val captionScrollState = rememberScrollState()
+                    val fullAssistantText = uiState.voice.assistantFullText
+                        .ifBlank { uiState.recentAssistantReply.orEmpty() }
+                    val syncedAssistantText = if (
+                        uiState.voice.state == VoiceSessionState.SPEAKING &&
+                        uiState.voice.assistantFullText.isNotBlank()
+                    ) {
+                        SpeechTextSync.revealAtProgress(
+                            fullText = fullAssistantText,
+                            progress = uiState.voice.assistantSpokenProgress,
+                        )
+                    } else {
+                        fullAssistantText
+                    }
+
+                    LaunchedEffect(syncedAssistantText) {
+                        if (syncedAssistantText.isNotEmpty()) {
+                            captionScrollState.animateScrollTo(captionScrollState.maxValue)
+                        }
+                    }
+
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
+                                .heightIn(max = 220.dp)
+                                .verticalScroll(captionScrollState)
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -356,20 +381,25 @@ fun LivelyScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            val assistantText = uiState.recentAssistantReply.orEmpty()
-                            if (assistantText.isNotBlank()) {
+                            if (fullAssistantText.isNotBlank()) {
                                 Text(
                                     text = stringResource(R.string.lively_assistant_label),
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = MaterialTheme.colorScheme.primary,
                                 )
-                                Text(
-                                    text = assistantText,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 4,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                if (syncedAssistantText.isNotBlank()) {
+                                    Text(
+                                        text = syncedAssistantText,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                } else if (uiState.voice.state == VoiceSessionState.SPEAKING) {
+                                    Text(
+                                        text = stringResource(R.string.voice_state_speaking),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                             if (uiState.voice.state == VoiceSessionState.ERROR) {
                                 Text(

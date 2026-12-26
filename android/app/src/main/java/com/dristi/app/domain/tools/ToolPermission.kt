@@ -45,6 +45,11 @@ object ToolPermissions {
     const val SMS_READ = "sms.read"
     const val SMS_SEND = "sms.send"
 
+    const val SCHEDULER_MANAGE = "scheduler.manage"
+    const val SCHEDULER_OFFLINE = "scheduler.offline"
+
+    const val DOCUMENTS_READ = "documents.read"
+
     val all: List<ToolPermission> = listOf(
         // Notifications (visible as Layer 2 toggles)
         ToolPermission(
@@ -134,6 +139,28 @@ object ToolPermissions {
             titleRes = R.string.perm_tool_sms_send_title,
             descriptionRes = R.string.perm_tool_sms_send_desc,
             androidPermission = Manifest.permission.SEND_SMS,
+            defaultOn = false,
+        ),
+        // Automation & Documents (default OFF)
+        ToolPermission(
+            id = SCHEDULER_MANAGE,
+            category = PermissionCategory.SYSTEM,
+            titleRes = R.string.perm_tool_scheduler_manage_title,
+            descriptionRes = R.string.perm_tool_scheduler_manage_desc,
+            defaultOn = false,
+        ),
+        ToolPermission(
+            id = SCHEDULER_OFFLINE,
+            category = PermissionCategory.SYSTEM,
+            titleRes = R.string.perm_tool_scheduler_offline_title,
+            descriptionRes = R.string.perm_tool_scheduler_offline_desc,
+            defaultOn = false,
+        ),
+        ToolPermission(
+            id = DOCUMENTS_READ,
+            category = PermissionCategory.SYSTEM,
+            titleRes = R.string.perm_tool_documents_read_title,
+            descriptionRes = R.string.perm_tool_documents_read_desc,
             defaultOn = false,
         ),
     )
