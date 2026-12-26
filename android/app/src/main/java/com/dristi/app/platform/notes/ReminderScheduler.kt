@@ -24,7 +24,7 @@ class ReminderScheduler(
         get() = context.getSystemService(AlarmManager::class.java)
 
     fun schedule(note: NoteEntity) {
-        val triggerAt = note.remindAt
+        val triggerAt = note.nextTriggerAt()
         val state = note.reminderStateEnum()
         if (triggerAt == null || (state != ReminderState.PENDING && state != ReminderState.SNOOZED)) {
             cancel(note.id)
@@ -61,14 +61,21 @@ class ReminderScheduler(
     suspend fun rescheduleAllPending(nowMs: Long = System.currentTimeMillis()) {
         val reminders = noteRepository.getActiveReminders()
         for (note in reminders) {
-            val remindAt = note.remindAt ?: continue
-            if (remindAt <= nowMs) {
-                val overdueMs = nowMs - remindAt
+            val triggerAt = note.nextTriggerAt() ?: continue
+            if (triggerAt <= nowMs) {
+                val overdueMs = nowMs - triggerAt
                 if (overdueMs < CATCH_UP_WINDOW_MS) {
                     // Fire shortly after boot/launch for recently missed reminders.
-                    schedule(note.copy(remindAt = nowMs + 2_000L))
+                    schedule(
+                        if (note.reminderStateEnum() == ReminderState.SNOOZED) {
+                            note.copy(snoozeUntil = nowMs + 2_000L)
+                        } else {
+                            note.copy(remindAt = nowMs + 2_000L)
+                        },
+                    )
                 } else {
-                    val nextAt = ReminderTimeCalculator.nextOccurrence(remindAt, note.repeatEnum(), nowMs)
+                    val base = note.remindAt ?: triggerAt
+                    val nextAt = ReminderTimeCalculator.nextOccurrence(base, note.repeatEnum(), nowMs)
                     if (nextAt != null) {
                         val updated = noteRepository.setReminder(note.id, nextAt, note.repeatEnum())
                         if (updated != null) schedule(updated)

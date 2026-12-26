@@ -16,19 +16,27 @@ object IsoTimeParser {
         val text = raw?.trim().orEmpty()
         if (text.isEmpty()) return null
         text.toLongOrNull()?.let { return it }
-        runCatching { return OffsetDateTime.parse(text).toInstant().toEpochMilli() }
-        runCatching { return Instant.parse(text).toEpochMilli() }
-        runCatching {
+        try {
+            return OffsetDateTime.parse(text).toInstant().toEpochMilli()
+        } catch (_: Exception) {
+        }
+        try {
+            return Instant.parse(text).toEpochMilli()
+        } catch (_: Exception) {
+        }
+        try {
             return LocalDateTime.parse(text)
                 .atZone(ZoneId.systemDefault())
                 .toInstant()
                 .toEpochMilli()
+        } catch (_: Exception) {
         }
-        runCatching {
+        try {
             return LocalDate.parse(text)
                 .atStartOfDay(ZoneId.systemDefault())
                 .toInstant()
                 .toEpochMilli()
+        } catch (_: Exception) {
         }
         return null
     }

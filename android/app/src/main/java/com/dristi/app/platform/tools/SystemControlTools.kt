@@ -104,8 +104,14 @@ class SetRingerModeTool(
             "normal" -> AudioManager.RINGER_MODE_NORMAL
             else -> return ToolResult.Failure(AppError.InvalidArguments(name, "Unsupported mode '$mode'"))
         }
-        am.ringerMode = target
-        return ToolResult.Success("Ringer mode set to $mode.")
+        return try {
+            am.ringerMode = target
+            ToolResult.Success("Ringer mode set to $mode.")
+        } catch (_: SecurityException) {
+            ToolResult.Failure(AppError.SpecialAccessMissing(SpecialAccess.DND))
+        } catch (e: Exception) {
+            ToolResult.Failure(AppError.ToolFailed(name, e.message ?: "Unable to set ringer mode"))
+        }
     }
 }
 
@@ -134,10 +140,16 @@ class SetBrightnessTool(
         }
         val clamped = percent.coerceIn(0, 100)
         val raw = (clamped * 255f / 100f).roundToInt().coerceIn(0, 255)
-        val cr = context.contentResolver
-        Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
-        Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, raw)
-        return ToolResult.Success("Screen brightness set to $clamped% (manual mode).")
+        return try {
+            val cr = context.contentResolver
+            Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+            Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, raw)
+            ToolResult.Success("Screen brightness set to $clamped% (manual mode).")
+        } catch (_: SecurityException) {
+            ToolResult.Failure(AppError.SpecialAccessMissing(SpecialAccess.WRITE_SETTINGS))
+        } catch (e: Exception) {
+            ToolResult.Failure(AppError.ToolFailed(name, e.message ?: "Unable to set brightness"))
+        }
     }
 }
 
@@ -165,8 +177,14 @@ class SetScreenTimeoutTool(
             return ToolResult.Failure(AppError.SpecialAccessMissing(SpecialAccess.WRITE_SETTINGS))
         }
         val clamped = seconds.coerceIn(15, 1800)
-        Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, clamped * 1000)
-        return ToolResult.Success("Screen timeout set to ${clamped}s.")
+        return try {
+            Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, clamped * 1000)
+            ToolResult.Success("Screen timeout set to ${clamped}s.")
+        } catch (_: SecurityException) {
+            ToolResult.Failure(AppError.SpecialAccessMissing(SpecialAccess.WRITE_SETTINGS))
+        } catch (e: Exception) {
+            ToolResult.Failure(AppError.ToolFailed(name, e.message ?: "Unable to set screen timeout"))
+        }
     }
 }
 
@@ -191,12 +209,18 @@ class SetAutoRotateTool(
         if (!permissionChecker.isWriteSettingsGranted()) {
             return ToolResult.Failure(AppError.SpecialAccessMissing(SpecialAccess.WRITE_SETTINGS))
         }
-        Settings.System.putInt(
-            context.contentResolver,
-            Settings.System.ACCELEROMETER_ROTATION,
-            if (on) 1 else 0,
-        )
-        return ToolResult.Success(if (on) "Auto-rotate enabled." else "Auto-rotate disabled.")
+        return try {
+            Settings.System.putInt(
+                context.contentResolver,
+                Settings.System.ACCELEROMETER_ROTATION,
+                if (on) 1 else 0,
+            )
+            ToolResult.Success(if (on) "Auto-rotate enabled." else "Auto-rotate disabled.")
+        } catch (_: SecurityException) {
+            ToolResult.Failure(AppError.SpecialAccessMissing(SpecialAccess.WRITE_SETTINGS))
+        } catch (e: Exception) {
+            ToolResult.Failure(AppError.ToolFailed(name, e.message ?: "Unable to set auto-rotate"))
+        }
     }
 }
 

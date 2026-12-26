@@ -15,8 +15,9 @@ interface NoteDao {
     @Query(
         """
         SELECT * FROM notes
-        WHERE remindAt IS NOT NULL AND reminderState IN ('PENDING', 'SNOOZED')
-        ORDER BY remindAt ASC
+        WHERE (remindAt IS NOT NULL OR snoozeUntil IS NOT NULL)
+          AND reminderState IN ('PENDING', 'SNOOZED')
+        ORDER BY COALESCE(snoozeUntil, remindAt) ASC
         """,
     )
     fun observeActiveReminders(): Flow<List<NoteEntity>>
@@ -24,8 +25,9 @@ interface NoteDao {
     @Query(
         """
         SELECT * FROM notes
-        WHERE remindAt IS NOT NULL AND reminderState IN ('PENDING', 'SNOOZED')
-        ORDER BY remindAt ASC
+        WHERE (remindAt IS NOT NULL OR snoozeUntil IS NOT NULL)
+          AND reminderState IN ('PENDING', 'SNOOZED')
+        ORDER BY COALESCE(snoozeUntil, remindAt) ASC
         """,
     )
     suspend fun getActiveReminders(): List<NoteEntity>

@@ -3,13 +3,18 @@ package com.dristi.app
 import com.dristi.app.data.chat.ToolCallRecord
 import com.dristi.app.data.chat.ToolCallStatus
 import com.dristi.app.data.chat.ToolTraceJson
+import com.dristi.app.data.notes.NoteEntity
 import com.dristi.app.data.notes.ReminderRepeat
+import com.dristi.app.data.notes.ReminderState
 import com.dristi.app.data.notes.ReminderTimeCalculator
 import com.dristi.app.domain.tools.ToolPermissions
+import com.dristi.app.platform.calendar.CalendarHelper
 import com.dristi.app.platform.permissions.SettingsIntentFactory
 import com.dristi.app.platform.tools.IsoTimeParser
 import java.time.Instant
 import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -54,6 +59,55 @@ class PhaseCTest {
 
         // Already in the future -> keeps original time
         assertEquals(baseMs, ReminderTimeCalculator.nextOccurrence(baseMs, ReminderRepeat.DAILY, baseMs - 60_000L))
+    }
+
+    @Test
+    fun noteEntity_nextTriggerAtHonorsSnoozeWithoutLosingSchedule() {
+        val original = 1_800_000_000_000L
+        val snoozed = original + 600_000L
+        val pendingNote = NoteEntity(
+            id = "n1",
+            title = "Standup",
+            body = "",
+            createdAt = original - 10_000L,
+            updatedAt = original,
+            remindAt = original,
+            repeat = ReminderRepeat.DAILY.name,
+            reminderState = ReminderState.PENDING.name,
+            snoozeUntil = null,
+        )
+        assertEquals(original, pendingNote.nextTriggerAt())
+
+        val snoozedNote = pendingNote.copy(
+            reminderState = ReminderState.SNOOZED.name,
+            snoozeUntil = snoozed,
+        )
+        assertEquals(snoozed, snoozedNote.nextTriggerAt())
+        assertEquals(original, snoozedNote.remindAt)
+    }
+
+    @Test
+    fun calendarHelper_normalizeAllDayRangeAlignsToUtcMidnight() {
+        val ist = ZoneId.of("Asia/Kolkata")
+        val start = OffsetDateTime.parse("2026-12-26T00:30:00+05:30").toInstant().toEpochMilli()
+        val endSameDay = OffsetDateTime.parse("2026-12-26T02:00:00+05:30").toInstant().toEpochMilli()
+        val (dtStart, dtEnd) = CalendarHelper.normalizeAllDayRange(start, endSameDay, ist)
+        assertEquals(
+            OffsetDateTime.of(2026, 12, 26, 0, 0, 0, 0, ZoneOffset.UTC).toInstant().toEpochMilli(),
+            dtStart,
+        )
+        assertEquals(
+            OffsetDateTime.of(2026, 12, 27, 0, 0, 0, 0, ZoneOffset.UTC).toInstant().toEpochMilli(),
+            dtEnd,
+        )
+        assertEquals(CalendarHelper.DAY_MS, dtEnd - dtStart)
+
+        val endMultiDay = OffsetDateTime.parse("2026-12-29T12:00:00+05:30").toInstant().toEpochMilli()
+        val (_, multiEnd) = CalendarHelper.normalizeAllDayRange(start, endMultiDay, ist)
+        assertEquals(
+            OffsetDateTime.of(2026, 12, 29, 0, 0, 0, 0, ZoneOffset.UTC).toInstant().toEpochMilli(),
+            multiEnd,
+        )
     }
 
     @Test

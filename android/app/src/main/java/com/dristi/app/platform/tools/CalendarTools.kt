@@ -60,13 +60,19 @@ class ListEventsTool(
             ?.let { IsoTimeParser.parseToEpochMillis(it) } ?: (startMs + WEEK_MS)
         val limit = (args["limit"] as? JsonPrimitive)?.intOrNull ?: 25
 
-        val events = calendarHelper.listEvents(startMs, endMs, limit)
-        return ToolResult.Success(
-            buildJsonObject {
-                put("count", events.size)
-                put("events", buildJsonArray { events.forEach { add(it.toJson()) } })
-            }.toString(),
-        )
+        return try {
+            val events = calendarHelper.listEvents(startMs, endMs, limit)
+            ToolResult.Success(
+                buildJsonObject {
+                    put("count", events.size)
+                    put("events", buildJsonArray { events.forEach { add(it.toJson()) } })
+                }.toString(),
+            )
+        } catch (_: SecurityException) {
+            ToolResult.Failure(AppError.PermissionDenied(Manifest.permission.READ_CALENDAR))
+        } catch (e: Exception) {
+            ToolResult.Failure(AppError.ToolFailed(name, e.message ?: "Failed to list events"))
+        }
     }
 }
 
@@ -90,13 +96,19 @@ class SearchEventsTool(
             return ToolResult.Failure(AppError.PermissionDenied(Manifest.permission.READ_CALENDAR))
         }
         val query = (args["query"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-        val events = calendarHelper.searchEvents(query)
-        return ToolResult.Success(
-            buildJsonObject {
-                put("count", events.size)
-                put("events", buildJsonArray { events.forEach { add(it.toJson()) } })
-            }.toString(),
-        )
+        return try {
+            val events = calendarHelper.searchEvents(query)
+            ToolResult.Success(
+                buildJsonObject {
+                    put("count", events.size)
+                    put("events", buildJsonArray { events.forEach { add(it.toJson()) } })
+                }.toString(),
+            )
+        } catch (_: SecurityException) {
+            ToolResult.Failure(AppError.PermissionDenied(Manifest.permission.READ_CALENDAR))
+        } catch (e: Exception) {
+            ToolResult.Failure(AppError.ToolFailed(name, e.message ?: "Failed to search events"))
+        }
     }
 }
 
@@ -158,8 +170,12 @@ class CreateEventTool(
                     put("end", IsoTimeParser.formatIso(endMs))
                 }.toString(),
             )
+        } catch (_: SecurityException) {
+            ToolResult.Failure(AppError.PermissionDenied(Manifest.permission.WRITE_CALENDAR))
         } catch (e: IllegalStateException) {
             ToolResult.Failure(AppError.ToolFailed(name, e.message ?: "no calendar"))
+        } catch (e: Exception) {
+            ToolResult.Failure(AppError.ToolFailed(name, e.message ?: "Failed to create event"))
         }
     }
 }
@@ -200,11 +216,17 @@ class UpdateEventTool(
         val location = (args["location"] as? JsonPrimitive)?.contentOrNull
         val description = (args["description"] as? JsonPrimitive)?.contentOrNull
 
-        val updated = calendarHelper.updateEvent(eventId, title, startMs, endMs, location, description)
-        return if (updated) {
-            ToolResult.Success("Updated event $eventId.")
-        } else {
-            ToolResult.Failure(AppError.ToolFailed(name, "Event $eventId not found or no fields provided"))
+        return try {
+            val updated = calendarHelper.updateEvent(eventId, title, startMs, endMs, location, description)
+            if (updated) {
+                ToolResult.Success("Updated event $eventId.")
+            } else {
+                ToolResult.Failure(AppError.ToolFailed(name, "Event $eventId not found or no fields provided"))
+            }
+        } catch (_: SecurityException) {
+            ToolResult.Failure(AppError.PermissionDenied(Manifest.permission.WRITE_CALENDAR))
+        } catch (e: Exception) {
+            ToolResult.Failure(AppError.ToolFailed(name, e.message ?: "Failed to update event"))
         }
     }
 }
@@ -230,11 +252,17 @@ class DeleteEventTool(
         }
         val eventId = (args["event_id"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
             ?: return ToolResult.Failure(AppError.InvalidArguments(name, "Invalid 'event_id'"))
-        val deleted = calendarHelper.deleteEvent(eventId)
-        return if (deleted) {
-            ToolResult.Success("Deleted event $eventId.")
-        } else {
-            ToolResult.Failure(AppError.ToolFailed(name, "Event $eventId not found"))
+        return try {
+            val deleted = calendarHelper.deleteEvent(eventId)
+            if (deleted) {
+                ToolResult.Success("Deleted event $eventId.")
+            } else {
+                ToolResult.Failure(AppError.ToolFailed(name, "Event $eventId not found"))
+            }
+        } catch (_: SecurityException) {
+            ToolResult.Failure(AppError.PermissionDenied(Manifest.permission.WRITE_CALENDAR))
+        } catch (e: Exception) {
+            ToolResult.Failure(AppError.ToolFailed(name, e.message ?: "Failed to delete event"))
         }
     }
 }

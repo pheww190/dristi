@@ -236,7 +236,7 @@ private fun NoteRowCard(
     onDeleteClick: () -> Unit,
 ) {
     val fmt = remember { DateTimeFormatter.ofPattern("MMM d · HH:mm", Locale.US) }
-    val reminderLabel = note.remindAt?.takeIf { it > 0L }?.let { ms ->
+    val reminderLabel = note.nextTriggerAt()?.takeIf { it > 0L }?.let { ms ->
         val dt = LocalDateTime.ofInstant(Instant.ofEpochMilli(ms), ZoneId.systemDefault()).format(fmt)
         val repeatSuffix = when (note.repeatEnum()) {
             ReminderRepeat.DAILY -> " · Daily"

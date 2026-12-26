@@ -6,6 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.TimeZone
 
 data class CalendarEventItem(
@@ -120,11 +123,16 @@ class CalendarHelper(private val context: Context) {
     ): Long {
         val calendarId = findDefaultWritableCalendarId()
             ?: throw IllegalStateException("no calendar")
+        val (effectiveStart, effectiveEnd) = if (allDay) {
+            normalizeAllDayRange(startMs, endMs)
+        } else {
+            startMs to endMs.coerceAtLeast(startMs + 60_000L)
+        }
         val values = ContentValues().apply {
             put(CalendarContract.Events.CALENDAR_ID, calendarId)
             put(CalendarContract.Events.TITLE, title.trim())
-            put(CalendarContract.Events.DTSTART, startMs)
-            put(CalendarContract.Events.DTEND, endMs.coerceAtLeast(startMs + 60_000L))
+            put(CalendarContract.Events.DTSTART, effectiveStart)
+            put(CalendarContract.Events.DTEND, effectiveEnd)
             put(
                 CalendarContract.Events.EVENT_TIMEZONE,
                 if (allDay) "UTC" else TimeZone.getDefault().id,
@@ -182,6 +190,23 @@ class CalendarHelper(private val context: Context) {
         }
 
     companion object {
-        private const val DAY_MS = 24L * 60L * 60L * 1000L
+        const val DAY_MS = 24L * 60L * 60L * 1000L
+
+        /**
+         * Android's CalendarContract requires all-day events to use UTC midnight boundaries
+         * for `DTSTART` and `DTEND`, spanning at least one full day.
+         */
+        fun normalizeAllDayRange(
+            startMs: Long,
+            endMs: Long,
+            zoneId: ZoneId = ZoneId.systemDefault(),
+        ): Pair<Long, Long> {
+            val startDate = Instant.ofEpochMilli(startMs).atZone(zoneId).toLocalDate()
+            val endDateRaw = Instant.ofEpochMilli(endMs).atZone(zoneId).toLocalDate()
+            val dtStart = startDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            val minEnd = startDate.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            val endCandidate = endDateRaw.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            return dtStart to maxOf(minEnd, endCandidate)
+        }
     }
 }

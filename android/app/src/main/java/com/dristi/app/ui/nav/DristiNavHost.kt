@@ -1,5 +1,10 @@
 package com.dristi.app.ui.nav
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +72,13 @@ private fun NavHostController.safePopBackStack() {
     popBackStack()
 }
 
+private fun NavHostController.safePopToChat() {
+    val entry = currentBackStackEntry ?: return
+    if (entry.lifecycle.currentState != Lifecycle.State.RESUMED) return
+    if (currentDestination?.route == DristiRoute.Chat.route) return
+    popBackStack(DristiRoute.Chat.route, inclusive = false)
+}
+
 @Composable
 fun DristiNavHost(
     themeMode: ThemeMode,
@@ -105,12 +117,33 @@ fun DristiNavHost(
         }
     }
 
+    // Explicit full-screen slide transitions replace Navigation Compose's default
+    // predictive scaleOut animation, preventing shrunk/clipped screen overlays on back swipe.
     NavHost(
         navController = navController,
         startDestination = DristiRoute.Chat.route,
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
+        enterTransition = {
+            slideInHorizontally(animationSpec = tween(220)) { it / 6 } + fadeIn(animationSpec = tween(180))
+        },
+        exitTransition = {
+            fadeOut(animationSpec = tween(160))
+        },
+        popEnterTransition = {
+            fadeIn(animationSpec = tween(180))
+        },
+        popExitTransition = {
+            slideOutHorizontally(animationSpec = tween(220)) { it } + fadeOut(animationSpec = tween(180))
+        },
+        predictivePopEnterTransition = { _ ->
+            fadeIn(animationSpec = tween(180))
+        },
+        predictivePopExitTransition = { _ ->
+            slideOutHorizontally(animationSpec = tween(220)) { it }
+        },
+        sizeTransform = null,
     ) {
         composable(DristiRoute.Chat.route) {
             val viewModel: ChatViewModel = viewModel(
@@ -208,7 +241,11 @@ fun DristiNavHost(
                 onOpenCalendarEvent = { event ->
                     val intent = viewModel.buildOpenEventIntent(event)
                     if (intent != null && intent.resolveActivity(context.packageManager) != null) {
-                        runCatching { context.startActivity(intent) }
+                        try {
+                            context.startActivity(intent)
+                        } catch (_: Exception) {
+                            // Ignore if target calendar app cannot be launched.
+                        }
                     }
                 },
                 onClearFormError = viewModel::clearFormError,
@@ -256,7 +293,7 @@ fun DristiNavHost(
                 onExtractFields = viewModel::extractFields,
                 onAskAboutDocument = { docId ->
                     pendingAttachDocId = docId
-                    navController.popBackStack(DristiRoute.Chat.route, inclusive = false)
+                    navController.safePopToChat()
                 },
                 onClearError = viewModel::clearError,
                 onBackClick = { navController.safePopBackStack() },
