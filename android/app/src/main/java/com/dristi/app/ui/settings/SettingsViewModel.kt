@@ -1,6 +1,11 @@
 package com.dristi.app.ui.settings
 
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
+import android.os.PersistableBundle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -11,8 +16,8 @@ import com.dristi.app.data.settings.UsageStats
 import com.dristi.app.data.settings.UsageStatsStore
 import com.dristi.app.data.voice.ApiConnectionTester
 import com.dristi.app.data.voice.SarvamVoiceConfig
-import com.dristi.app.data.voice.VoiceOutputMode
-import com.dristi.app.platform.audio.LocalVoicePreviewPlayer
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,22 +28,11 @@ import kotlinx.coroutines.launch
 
 data class SettingsUiState(
     val apiKey: String = "",
+    val apiKeyLoaded: Boolean = false,
     val endpointUrl: String = SettingsRepository.DEFAULT_ENDPOINT_URL,
     val model: String = SettingsRepository.DEFAULT_MODEL,
     val hasKey: Boolean = false,
     val languageCode: String = SettingsRepository.DEFAULT_LANGUAGE,
-    val autoDetectLanguage: Boolean = true,
-    val outputMode: VoiceOutputMode = VoiceOutputMode.NATIVE,
-    val voiceModel: String = SarvamVoiceConfig.VOICE_LLM_MODEL,
-    val ttsModel: String = SarvamVoiceConfig.TTS_MODEL_V4_FLASH,
-    val ttsSpeaker: String = SarvamVoiceConfig.DEFAULT_TTS_SPEAKER,
-    val ttsPace: Float = SarvamVoiceConfig.DEFAULT_TTS_PACE,
-    val ttsPitch: Float = SarvamVoiceConfig.DEFAULT_TTS_PITCH,
-    val ttsLoudness: Float = SarvamVoiceConfig.DEFAULT_TTS_LOUDNESS,
-    val ttsTemperature: Float = SarvamVoiceConfig.DEFAULT_TTS_TEMPERATURE,
-    val isPreviewingVoice: Boolean = false,
-    val voicePreviewError: String? = null,
-    val bargeInEnabled: Boolean = false,
     val usageStats: UsageStats = UsageStats(),
     val apiKeyError: String? = null,
     val endpointError: String? = null,
@@ -56,40 +50,35 @@ sealed interface ConnectionTestStatus {
 enum class SettingsFeedback {
     SAVED,
     CLEARED,
+    COPIED,
+    NOTHING_TO_COPY,
 }
 
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     private val connectionTester: ApiConnectionTester? = null,
-    private val localPreviewPlayer: LocalVoicePreviewPlayer? = null,
     private val usageStatsStore: UsageStatsStore? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
+    private var clipboardClearJob: Job? = null
+
     init {
         viewModelScope.launch {
-            val settings = settingsRepository.apiSettings.first()
+            val hasKey = settingsRepository.hasApiKey.first()
+            val endpoint = settingsRepository.endpointUrl.first()
+            val model = settingsRepository.model.first()
             val language = settingsRepository.languageCode.first()
-            val voice = settingsRepository.voiceSettings.first()
             _uiState.update {
                 it.copy(
-                    apiKey = settings.apiKey,
-                    endpointUrl = settings.endpointUrl,
-                    model = settings.model,
-                    hasKey = settings.apiKey.isNotBlank(),
+                    apiKey = "",
+                    apiKeyLoaded = false,
+                    endpointUrl = endpoint,
+                    model = model,
+                    hasKey = hasKey,
                     languageCode = language,
-                    autoDetectLanguage = voice.autoDetectLanguage,
-                    outputMode = voice.outputMode,
-                    voiceModel = voice.voiceModel,
-                    ttsModel = voice.ttsModel,
-                    ttsSpeaker = voice.ttsSpeaker,
-                    ttsPace = voice.ttsPace,
-                    ttsPitch = voice.ttsPitch,
-                    ttsLoudness = voice.ttsLoudness,
-                    ttsTemperature = voice.ttsTemperature,
-                    bargeInEnabled = voice.bargeInEnabled,
                 )
             }
         }
@@ -104,7 +93,14 @@ class SettingsViewModel(
     }
 
     fun onApiKeyChange(value: String) {
-        _uiState.update { it.copy(apiKey = value, apiKeyError = null, connectionTestStatus = null) }
+        _uiState.update {
+            it.copy(
+                apiKey = value,
+                apiKeyLoaded = true,
+                apiKeyError = null,
+                connectionTestStatus = null,
+            )
+        }
     }
 
     fun onEndpointUrlChange(value: String) {
@@ -115,6 +111,84 @@ class SettingsViewModel(
         _uiState.update { it.copy(model = value, modelError = null, connectionTestStatus = null) }
     }
 
+    /**
+     * Decrypts the stored API key on demand when the user taps reveal.
+     */
+    fun revealApiKeyOnDemand() {
+        val current = _uiState.value
+        if (current.apiKeyLoaded || !current.hasKey) return
+        viewModelScope.launch {
+            val decrypted = settingsRepository.revealApiKey()
+            _uiState.update {
+                it.copy(
+                    apiKey = decrypted,
+                    apiKeyLoaded = true,
+                )
+            }
+        }
+    }
+
+    /**
+     * Clears any decrypted key from UI state when the API sheet is dismissed.
+     */
+    fun hideDecryptedKeyFromUi() {
+        _uiState.update {
+            it.copy(
+                apiKey = "",
+                apiKeyLoaded = false,
+                apiKeyError = null,
+                connectionTestStatus = null,
+            )
+        }
+    }
+
+    /**
+     * Copies the API key (decrypting on demand if hidden) and schedules clipboard clearing after 30s.
+     */
+    fun copyApiKey(context: Context, clipboardLabel: String) {
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            val current = _uiState.value
+            val key = if (current.apiKeyLoaded) {
+                current.apiKey.trim()
+            } else if (current.hasKey) {
+                settingsRepository.revealApiKey().trim()
+            } else {
+                ""
+            }
+            if (key.isEmpty()) {
+                _uiState.update { it.copy(feedbackEvent = SettingsFeedback.NOTHING_TO_COPY) }
+                return@launch
+            }
+            val clipboard = appContext.getSystemService(ClipboardManager::class.java)
+            val clip = ClipData.newPlainText(clipboardLabel, key).apply {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    description.extras = PersistableBundle().apply {
+                        putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                    }
+                }
+            }
+            clipboard?.setPrimaryClip(clip)
+            _uiState.update { it.copy(feedbackEvent = SettingsFeedback.COPIED) }
+
+            clipboardClearJob?.cancel()
+            clipboardClearJob = viewModelScope.launch {
+                delay(CLIPBOARD_CLEAR_DELAY_MS)
+                val manager = appContext.getSystemService(ClipboardManager::class.java) ?: return@launch
+                val currentText = runCatching {
+                    manager.primaryClip?.getItemAt(0)?.text?.toString()
+                }.getOrNull()
+                if (currentText == key) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        runCatching { manager.clearPrimaryClip() }
+                    } else {
+                        runCatching { manager.setPrimaryClip(ClipData.newPlainText("", "")) }
+                    }
+                }
+            }
+        }
+    }
+
     fun testConnection(context: Context) {
         val tester = connectionTester ?: return
         val current = _uiState.value
@@ -122,10 +196,18 @@ class SettingsViewModel(
 
         viewModelScope.launch {
             _uiState.update { it.copy(isTestingConnection = true, connectionTestStatus = null) }
+            val resolvedKey = if (current.apiKeyLoaded) {
+                current.apiKey
+            } else if (current.hasKey) {
+                settingsRepository.revealApiKey()
+            } else {
+                ""
+            }
+            val voiceModel = settingsRepository.voiceSettings.first().voiceModel
             val result = tester.testConnection(
-                apiKey = current.apiKey,
+                apiKey = resolvedKey,
                 endpointUrl = current.endpointUrl,
-                model = current.voiceModel.ifBlank { SarvamVoiceConfig.VOICE_LLM_MODEL },
+                model = voiceModel.ifBlank { SarvamVoiceConfig.VOICE_LLM_MODEL },
             )
             val status = when (result) {
                 is AppResult.Success -> ConnectionTestStatus.Success(result.value)
@@ -140,115 +222,9 @@ class SettingsViewModel(
         }
     }
 
-    fun selectTtsSpeaker(speakerId: String) {
-        val cleaned = speakerId.trim()
-        if (cleaned.isEmpty()) return
-        viewModelScope.launch {
-            settingsRepository.setTtsSpeaker(cleaned)
-            _uiState.update {
-                it.copy(
-                    ttsSpeaker = cleaned,
-                    voicePreviewError = null,
-                    feedbackEvent = SettingsFeedback.SAVED,
-                )
-            }
-        }
-    }
-
-    fun setAutoDetectLanguage(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsRepository.setAutoDetectLanguage(enabled)
-            _uiState.update { it.copy(autoDetectLanguage = enabled) }
-        }
-    }
-
-    fun selectOutputMode(mode: VoiceOutputMode) {
-        viewModelScope.launch {
-            settingsRepository.setOutputMode(mode)
-            _uiState.update { it.copy(outputMode = mode) }
-        }
-    }
-
-    fun onTtsPaceChange(value: Float) {
-        val clamped = value.coerceIn(SarvamVoiceConfig.MIN_TTS_PACE, SarvamVoiceConfig.MAX_TTS_PACE)
-        _uiState.update { it.copy(ttsPace = clamped) }
-        viewModelScope.launch { settingsRepository.setTtsPace(clamped) }
-    }
-
-    fun onTtsPitchChange(value: Float) {
-        val clamped = value.coerceIn(SarvamVoiceConfig.MIN_TTS_PITCH, SarvamVoiceConfig.MAX_TTS_PITCH)
-        _uiState.update { it.copy(ttsPitch = clamped) }
-        viewModelScope.launch { settingsRepository.setTtsPitch(clamped) }
-    }
-
-    fun onTtsLoudnessChange(value: Float) {
-        val clamped = value.coerceIn(SarvamVoiceConfig.MIN_TTS_LOUDNESS, SarvamVoiceConfig.MAX_TTS_LOUDNESS)
-        _uiState.update { it.copy(ttsLoudness = clamped) }
-        viewModelScope.launch { settingsRepository.setTtsLoudness(clamped) }
-    }
-
-    fun onTtsTemperatureChange(value: Float) {
-        val clamped = value.coerceIn(
-            SarvamVoiceConfig.MIN_TTS_TEMPERATURE,
-            SarvamVoiceConfig.MAX_TTS_TEMPERATURE,
-        )
-        _uiState.update { it.copy(ttsTemperature = clamped) }
-        viewModelScope.launch { settingsRepository.setTtsTemperature(clamped) }
-    }
-
-    fun resetVoiceTuningDefaults() {
-        viewModelScope.launch {
-            settingsRepository.resetVoiceTuningDefaults()
-            _uiState.update {
-                it.copy(
-                    ttsPace = SarvamVoiceConfig.DEFAULT_TTS_PACE,
-                    ttsPitch = SarvamVoiceConfig.DEFAULT_TTS_PITCH,
-                    ttsLoudness = SarvamVoiceConfig.DEFAULT_TTS_LOUDNESS,
-                    ttsTemperature = SarvamVoiceConfig.DEFAULT_TTS_TEMPERATURE,
-                    voicePreviewError = null,
-                )
-            }
-        }
-    }
-
-    fun previewVoice(context: Context) {
-        val player = localPreviewPlayer ?: return
-        val current = _uiState.value
-        if (current.isPreviewingVoice) {
-            player.stop()
-            _uiState.update { it.copy(isPreviewingVoice = false) }
-            return
-        }
-
-        viewModelScope.launch {
-            _uiState.update { it.copy(isPreviewingVoice = true, voicePreviewError = null) }
-            // Zero API calls: plays bundled/cached offline preview via LocalVoicePreviewPlayer.
-            val error = player.preview(
-                modelId = current.ttsModel,
-                speakerId = current.ttsSpeaker,
-                languageCode = current.languageCode,
-                pace = current.ttsPace,
-                pitch = current.ttsPitch,
-            )
-            _uiState.update {
-                it.copy(
-                    isPreviewingVoice = false,
-                    voicePreviewError = error,
-                )
-            }
-        }
-    }
-
     fun resetUsageStats() {
         viewModelScope.launch {
             usageStatsStore?.reset()
-        }
-    }
-
-    fun setBargeInEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsRepository.setBargeInEnabled(enabled)
-            _uiState.update { it.copy(bargeInEnabled = enabled) }
         }
     }
 
@@ -273,7 +249,8 @@ class SettingsViewModel(
         val trimmedEndpoint = current.endpointUrl.trim()
         val trimmedModel = current.model.trim()
 
-        val keyErr = if (trimmedKey.isEmpty()) blankKeyError else null
+        val preservingExistingKey = current.hasKey && !current.apiKeyLoaded && trimmedKey.isEmpty()
+        val keyErr = if (!preservingExistingKey && trimmedKey.isEmpty()) blankKeyError else null
         val endpointErr = if (!trimmedEndpoint.startsWith("https://") || trimmedEndpoint.length < 12) {
             invalidEndpointError
         } else {
@@ -293,12 +270,15 @@ class SettingsViewModel(
         }
 
         viewModelScope.launch {
-            settingsRepository.setApiKey(trimmedKey)
+            if (!preservingExistingKey) {
+                settingsRepository.setApiKey(trimmedKey)
+            }
             settingsRepository.setEndpointUrl(trimmedEndpoint)
             settingsRepository.setModel(trimmedModel)
             _uiState.update {
                 it.copy(
-                    apiKey = trimmedKey,
+                    apiKey = "",
+                    apiKeyLoaded = false,
                     endpointUrl = trimmedEndpoint,
                     model = trimmedModel,
                     hasKey = true,
@@ -317,6 +297,7 @@ class SettingsViewModel(
             _uiState.update {
                 it.copy(
                     apiKey = "",
+                    apiKeyLoaded = false,
                     hasKey = false,
                     apiKeyError = null,
                     feedbackEvent = SettingsFeedback.CLEARED,
@@ -341,10 +322,13 @@ class SettingsViewModel(
         _uiState.update { it.copy(feedbackEvent = null) }
     }
 
+    companion object {
+        const val CLIPBOARD_CLEAR_DELAY_MS = 30_000L
+    }
+
     class Factory(
         private val settingsRepository: SettingsRepository,
         private val connectionTester: ApiConnectionTester? = null,
-        private val localPreviewPlayer: LocalVoicePreviewPlayer? = null,
         private val usageStatsStore: UsageStatsStore? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
@@ -352,7 +336,6 @@ class SettingsViewModel(
             SettingsViewModel(
                 settingsRepository,
                 connectionTester,
-                localPreviewPlayer,
                 usageStatsStore,
             ) as T
     }

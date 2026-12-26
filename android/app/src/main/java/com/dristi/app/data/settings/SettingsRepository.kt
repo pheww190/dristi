@@ -11,7 +11,13 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.dristi.app.core.log.Log
 import com.dristi.app.data.voice.SarvamVoiceConfig
 import com.dristi.app.data.voice.VoiceOutputMode
+import com.dristi.app.domain.lively.LivelyAiMode
+import com.dristi.app.domain.lively.LivelyCropMode
+import com.dristi.app.domain.lively.LivelyDetectionEngine
+import com.dristi.app.domain.lively.LivelyDetectionMode
+import com.dristi.app.domain.lively.SttEngine
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "dristi_settings")
@@ -24,6 +30,7 @@ data class ApiSettings(
 
 data class VoiceSettings(
     val voiceModel: String = SarvamVoiceConfig.VOICE_LLM_MODEL,
+    val videoModel: String = "",
     val ttsModel: String = SarvamVoiceConfig.TTS_MODEL_V4_FLASH,
     val ttsSpeaker: String = SarvamVoiceConfig.DEFAULT_TTS_SPEAKER,
     val languageCode: String = SettingsRepository.DEFAULT_LANGUAGE,
@@ -34,6 +41,13 @@ data class VoiceSettings(
     val ttsLoudness: Float = SarvamVoiceConfig.DEFAULT_TTS_LOUDNESS,
     val ttsTemperature: Float = SarvamVoiceConfig.DEFAULT_TTS_TEMPERATURE,
     val bargeInEnabled: Boolean = false,
+    val documentAiEnabled: Boolean = false,
+    val aiMode: LivelyAiMode = LivelyAiMode.AUDIO_ONLY,
+    val detectionMode: LivelyDetectionMode = LivelyDetectionMode.OBJECT,
+    val detectionEngine: LivelyDetectionEngine = LivelyDetectionEngine.MEDIAPIPE,
+    val cropMode: LivelyCropMode = LivelyCropMode.USER_DRIVEN,
+    val livelyLiveTextEnabled: Boolean = true,
+    val livelyVideoEnabled: Boolean = false,
 )
 
 class SettingsRepository(
@@ -44,7 +58,9 @@ class SettingsRepository(
     private val keyEndpointUrl = stringPreferencesKey("endpoint_url")
     private val keyModel = stringPreferencesKey("model")
     private val keyLanguageCode = stringPreferencesKey("language_code")
+    private val keySttEngine = stringPreferencesKey("chat_stt_engine")
     private val keyVoiceModel = stringPreferencesKey("voice_model")
+    private val keyVideoModel = stringPreferencesKey("video_model")
     private val keyTtsModel = stringPreferencesKey("tts_model")
     private val keyTtsSpeaker = stringPreferencesKey("tts_speaker")
     private val keyAutoDetectLang = booleanPreferencesKey("voice_auto_detect_lang")
@@ -54,6 +70,18 @@ class SettingsRepository(
     private val keyTtsLoudness = floatPreferencesKey("tts_loudness")
     private val keyTtsTemperature = floatPreferencesKey("tts_temperature")
     private val keyBargeInEnabled = booleanPreferencesKey("voice_barge_in_enabled")
+    private val keyDocumentAiEnabled = booleanPreferencesKey("lively_document_ai_enabled")
+    private val keyAiMode = stringPreferencesKey("lively_ai_mode")
+    private val keyDetectionMode = stringPreferencesKey("lively_detection_mode")
+    private val keyDetectionEngine = stringPreferencesKey("lively_detection_engine")
+    private val keyCropMode = stringPreferencesKey("lively_crop_mode")
+    private val keyLivelyLiveText = booleanPreferencesKey("lively_live_text_enabled")
+    private val keyLivelyVideo = booleanPreferencesKey("lively_video_enabled")
+
+    /** Checks whether a key is stored without decrypting it. */
+    val hasApiKey: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
+        !prefs[keyApiKey].isNullOrBlank()
+    }
 
     val apiKey: Flow<String> = context.settingsDataStore.data.map { prefs ->
         val raw = prefs[keyApiKey].orEmpty()
@@ -85,6 +113,12 @@ class SettingsRepository(
         prefs[keyLanguageCode]?.takeIf { it in SUPPORTED_LANGUAGE_CODES } ?: DEFAULT_LANGUAGE
     }
 
+    val sttEngine: Flow<SttEngine> = context.settingsDataStore.data.map { prefs ->
+        prefs[keySttEngine]
+            ?.let { raw -> runCatching { SttEngine.valueOf(raw) }.getOrNull() }
+            ?: SttEngine.ANDROID_ON_DEVICE
+    }
+
     val voiceSettings: Flow<VoiceSettings> = context.settingsDataStore.data.map { prefs ->
         val savedTtsModel = prefs[keyTtsModel]?.takeIf { id ->
             SarvamVoiceConfig.SUPPORTED_TTS_MODELS.any { it.id == id }
@@ -94,9 +128,22 @@ class SettingsRepository(
         val savedOutputMode = prefs[keyOutputMode]
             ?.let { raw -> runCatching { VoiceOutputMode.valueOf(raw) }.getOrNull() }
             ?: VoiceOutputMode.NATIVE
+        val savedAiMode = prefs[keyAiMode]
+            ?.let { raw -> runCatching { LivelyAiMode.valueOf(raw) }.getOrNull() }
+            ?: LivelyAiMode.AUDIO_ONLY
+        val savedDetectionMode = prefs[keyDetectionMode]
+            ?.let { raw -> runCatching { LivelyDetectionMode.valueOf(raw) }.getOrNull() }
+            ?: LivelyDetectionMode.OBJECT
+        val savedDetectionEngine = prefs[keyDetectionEngine]
+            ?.let { raw -> runCatching { LivelyDetectionEngine.valueOf(raw) }.getOrNull() }
+            ?: LivelyDetectionEngine.MEDIAPIPE
+        val savedCropMode = prefs[keyCropMode]
+            ?.let { raw -> runCatching { LivelyCropMode.valueOf(raw) }.getOrNull() }
+            ?: LivelyCropMode.USER_DRIVEN
         VoiceSettings(
             voiceModel = prefs[keyVoiceModel]?.takeIf { it.isNotBlank() }
                 ?: SarvamVoiceConfig.VOICE_LLM_MODEL,
+            videoModel = prefs[keyVideoModel].orEmpty(),
             ttsModel = savedTtsModel,
             ttsSpeaker = savedSpeaker,
             languageCode = prefs[keyLanguageCode]?.takeIf { it in SUPPORTED_LANGUAGE_CODES }
@@ -112,7 +159,22 @@ class SettingsRepository(
             ttsTemperature = (prefs[keyTtsTemperature] ?: SarvamVoiceConfig.DEFAULT_TTS_TEMPERATURE)
                 .coerceIn(SarvamVoiceConfig.MIN_TTS_TEMPERATURE, SarvamVoiceConfig.MAX_TTS_TEMPERATURE),
             bargeInEnabled = prefs[keyBargeInEnabled] ?: false,
+            documentAiEnabled = prefs[keyDocumentAiEnabled] ?: false,
+            aiMode = savedAiMode,
+            detectionMode = savedDetectionMode,
+            detectionEngine = savedDetectionEngine,
+            cropMode = savedCropMode,
+            livelyLiveTextEnabled = prefs[keyLivelyLiveText] ?: true,
+            livelyVideoEnabled = prefs[keyLivelyVideo] ?: false,
         )
+    }
+
+    /** Decrypts the stored API key on demand (used when revealing or copying in Settings). */
+    suspend fun revealApiKey(): String {
+        val raw = context.settingsDataStore.data.first()[keyApiKey].orEmpty()
+        val decrypted = decryptAndScheduleMigration(raw)
+        Log.setSecret(decrypted)
+        return decrypted
     }
 
     suspend fun setApiKey(value: String) {
@@ -152,6 +214,12 @@ class SettingsRepository(
         require(code in SUPPORTED_LANGUAGE_CODES) { "Unsupported language code: $code" }
         context.settingsDataStore.edit { prefs ->
             prefs[keyLanguageCode] = code
+        }
+    }
+
+    suspend fun setSttEngine(engine: SttEngine) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[keySttEngine] = engine.name
         }
     }
 
@@ -237,9 +305,57 @@ class SettingsRepository(
         }
     }
 
+    suspend fun setVideoModel(model: String) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[keyVideoModel] = model.trim()
+        }
+    }
+
     suspend fun setBargeInEnabled(enabled: Boolean) {
         context.settingsDataStore.edit { prefs ->
             prefs[keyBargeInEnabled] = enabled
+        }
+    }
+
+    suspend fun setDocumentAiEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[keyDocumentAiEnabled] = enabled
+        }
+    }
+
+    suspend fun setAiMode(mode: LivelyAiMode) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[keyAiMode] = mode.name
+        }
+    }
+
+    suspend fun setDetectionMode(mode: LivelyDetectionMode) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[keyDetectionMode] = mode.name
+        }
+    }
+
+    suspend fun setDetectionEngine(engine: LivelyDetectionEngine) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[keyDetectionEngine] = engine.name
+        }
+    }
+
+    suspend fun setCropMode(mode: LivelyCropMode) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[keyCropMode] = mode.name
+        }
+    }
+
+    suspend fun setLivelyLiveTextEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[keyLivelyLiveText] = enabled
+        }
+    }
+
+    suspend fun setLivelyVideoEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[keyLivelyVideo] = enabled
         }
     }
 

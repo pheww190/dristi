@@ -5,6 +5,7 @@ import com.dristi.app.core.error.AppResult
 import com.dristi.app.data.chat.ChatMessage
 import com.dristi.app.data.chat.MessageStatus
 import com.dristi.app.data.chat.Role
+import com.dristi.app.data.chat.ToolCallRecord
 import com.dristi.app.data.settings.VoiceSettings
 import com.dristi.app.data.voice.SttEvent
 import com.dristi.app.data.voice.SttSession
@@ -163,6 +164,7 @@ class VoiceSessionManagerTest {
             turnId: Long,
             text: String,
             reasoning: String?,
+            toolCalls: List<ToolCallRecord>,
         ) {
             assistantReplies += text
         }
