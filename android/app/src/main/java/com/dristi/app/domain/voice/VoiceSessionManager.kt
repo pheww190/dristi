@@ -4,6 +4,7 @@ import com.dristi.app.core.error.AppError
 import com.dristi.app.core.error.AppResult
 import com.dristi.app.core.log.Log
 import com.dristi.app.data.chat.ChatMessage
+import com.dristi.app.data.chat.ToolCallRecord
 import com.dristi.app.data.settings.VoiceSettings
 import com.dristi.app.data.voice.DualVoiceResponseParser
 import com.dristi.app.data.voice.SarvamVoiceConfig
@@ -67,7 +68,12 @@ class VoiceSessionManager(
          * to send to the voice LLM.
          */
         suspend fun onUserTurnFinalized(turnId: Long, text: String, languageCode: String?): List<ChatMessage>
-        suspend fun onAssistantReplyCompleted(turnId: Long, text: String, reasoning: String?)
+        suspend fun onAssistantReplyCompleted(
+            turnId: Long,
+            text: String,
+            reasoning: String?,
+            toolCalls: List<ToolCallRecord>,
+        )
         suspend fun onAssistantReplyFailed(turnId: Long, error: AppError)
     }
 
@@ -313,14 +319,21 @@ class VoiceSessionManager(
 
                 var replyText: String? = null
                 var replyReasoning: String? = null
+                var replyToolCalls: List<ToolCallRecord> = emptyList()
                 var llmError: AppError? = null
 
                 voiceChatService.send(history).collect { event ->
                     if (!isCurrentTurn(turnId)) return@collect
                     when (event) {
+                        is ChatEvent.ToolCallCompleted -> {
+                            replyToolCalls = replyToolCalls + event.record
+                        }
                         is ChatEvent.Completed -> {
                             replyText = event.text
                             replyReasoning = event.reasoning
+                            if (event.toolCalls.isNotEmpty()) {
+                                replyToolCalls = event.toolCalls
+                            }
                         }
                         is ChatEvent.Failed -> {
                             llmError = event.error
@@ -356,7 +369,12 @@ class VoiceSessionManager(
                 onUsageTurnCompleted()
 
                 // Store/show displayText (English/transliterated in Case I, native in Case II).
-                callbacks.onAssistantReplyCompleted(turnId, parsed.displayText, replyReasoning)
+                callbacks.onAssistantReplyCompleted(
+                    turnId = turnId,
+                    text = parsed.displayText,
+                    reasoning = replyReasoning,
+                    toolCalls = replyToolCalls,
+                )
                 if (!isCurrentTurn(turnId)) return@launch
 
                 _state.update {

@@ -3,6 +3,7 @@ package com.dristi.app
 import com.dristi.app.core.error.AppError
 import com.dristi.app.domain.tools.SpecialAccess
 import com.dristi.app.domain.tools.Tool
+import com.dristi.app.domain.tools.ToolOrigin
 import com.dristi.app.domain.tools.ToolPermissionGate
 import com.dristi.app.domain.tools.ToolPermissions
 import com.dristi.app.domain.tools.ToolRegistry
@@ -153,13 +154,47 @@ class ToolRegistryTest {
             tools = listOf(tool),
             permissionGate = denyGate(ToolPermissions.NOTIFICATIONS_SEND),
         )
-        // Missing required args intentionally to verify gate runs before validation/execution.
-        val result = registry.execute("sample_tool", buildJsonObject { })
+        // Missing required args intentionally to verify gate runs before validation/execution for AGENT.
+        val result = registry.execute("sample_tool", buildJsonObject { }, ToolOrigin.AGENT)
         assertEquals(
             ToolResult.Failure(AppError.PermissionDenied(ToolPermissions.NOTIFICATIONS_SEND)),
             result,
         )
         assertFalse(handlerCalled)
+    }
+
+    @Test
+    fun interactiveOriginBypassesToolPermissionGate() = runTest {
+        var handlerCalled = false
+        val tool = SampleTool(
+            permissionId = ToolPermissions.NOTIFICATIONS_SEND,
+            block = {
+                handlerCalled = true
+                ToolResult.Success("sent")
+            },
+        )
+        val registry = ToolRegistry(
+            tools = listOf(tool),
+            permissionGate = denyGate(ToolPermissions.NOTIFICATIONS_SEND),
+        )
+        val result = registry.execute(
+            "sample_tool",
+            buildJsonObject { put("query", "hello") },
+            ToolOrigin.INTERACTIVE,
+        )
+        assertEquals(ToolResult.Success("sent"), result)
+        assertTrue(handlerCalled)
+    }
+
+    @Test
+    fun interactiveOriginStillValidatesArguments() = runTest {
+        val registry = ToolRegistry(
+            tools = listOf(SampleTool(permissionId = ToolPermissions.NOTIFICATIONS_SEND)),
+            permissionGate = denyGate(ToolPermissions.NOTIFICATIONS_SEND),
+        )
+        val result = registry.execute("sample_tool", buildJsonObject { }, ToolOrigin.INTERACTIVE)
+        assertTrue(result is ToolResult.Failure)
+        assertTrue((result as ToolResult.Failure).error is AppError.InvalidArguments)
     }
 
     @Test

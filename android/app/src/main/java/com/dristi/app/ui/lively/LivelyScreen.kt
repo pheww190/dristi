@@ -1,78 +1,164 @@
 package com.dristi.app.ui.lively
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dristi.app.R
-import com.dristi.app.data.voice.SarvamVoiceConfig
-import com.dristi.app.data.voice.VoicePreviewCacheKey
+import com.dristi.app.core.error.toUserMessage
+import com.dristi.app.domain.voice.VoiceSessionState
+import com.dristi.app.platform.audio.BackCameraPreview
+import com.dristi.app.ui.components.ErrorBanner
 import com.dristi.app.ui.theme.DristiRadii
 
 @Composable
 fun LivelyScreen(
-    uiState: LivelyUiState = LivelyUiState(),
-    onSelectTtsModel: (String) -> Unit = {},
-    onSelectSpeaker: (String) -> Unit = {},
-    onPreviewSpeaker: (String) -> Unit = {},
-    onStopPreview: () -> Unit = {},
-    onToggleBargeIn: (Boolean) -> Unit = {},
-    onToggleAutoDetectLanguage: (Boolean) -> Unit = {},
+    uiState: LivelyUiState,
+    onStartSession: () -> Unit,
+    onStopSession: () -> Unit,
+    onToggleLiveText: () -> Unit,
+    onSetVideoEnabled: (Boolean) -> Unit,
+    onMicPermissionDenied: () -> Unit,
+    onDismissMicPermissionBanner: () -> Unit,
+    onCameraPermissionDenied: () -> Unit,
+    onDismissCameraPermissionBanner: () -> Unit,
+    onCameraUnavailable: () -> Unit,
+    onDismissCameraUnavailableBanner: () -> Unit,
+    onOpenSettings: () -> Unit,
     onBackClick: () -> Unit,
 ) {
-    var showModelDialog by remember { mutableStateOf(false) }
-    var showCustomSpeakerDialog by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val isActive = uiState.voice.state.isActive
 
-    val availableSpeakers = SarvamVoiceConfig.speakersForModel(uiState.ttsModel)
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) onStartSession() else onMicPermissionDenied()
+    }
 
-    DisposableEffect(Unit) {
-        onDispose { onStopPreview() }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) onSetVideoEnabled(true) else onCameraPermissionDenied()
+    }
+
+    val handleStartStop: () -> Unit = {
+        if (isActive) {
+            onStopSession()
+        } else {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                onStartSession()
+            } else {
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+    }
+
+    val handleToggleVideo: () -> Unit = {
+        if (uiState.videoEnabled) {
+            onSetVideoEnabled(false)
+        } else {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.CAMERA,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                onSetVideoEnabled(true)
+            } else {
+                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            }
+        }
+    }
+
+    val currentIsActive by rememberUpdatedState(isActive)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && currentIsActive) {
+                onStopSession()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val hasCameraPermission = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.CAMERA,
+    ) == PackageManager.PERMISSION_GRANTED
+
+    val stateLabel = when (uiState.voice.state) {
+        VoiceSessionState.IDLE -> stringResource(R.string.lively_state_idle)
+        VoiceSessionState.CONNECTING -> stringResource(R.string.voice_state_connecting)
+        VoiceSessionState.LISTENING -> stringResource(R.string.voice_state_listening)
+        VoiceSessionState.PROCESSING -> stringResource(R.string.voice_state_processing)
+        VoiceSessionState.SPEAKING -> stringResource(R.string.voice_state_speaking)
+        VoiceSessionState.STOPPED -> stringResource(R.string.voice_state_stopped)
+        VoiceSessionState.ERROR -> uiState.voice.error?.toUserMessage(context)
+            ?: stringResource(R.string.voice_state_error)
     }
 
     Scaffold(
@@ -89,7 +175,7 @@ fun LivelyScreen(
             ) {
                 IconButton(
                     onClick = {
-                        onStopPreview()
+                        if (isActive) onStopSession()
                         onBackClick()
                     },
                     modifier = Modifier.size(48.dp),
@@ -108,529 +194,367 @@ fun LivelyScreen(
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = stringResource(R.string.cd_lively_settings),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
             }
+        },
+        bottomBar = {
+            LivelyBottomBar(
+                isActive = isActive,
+                liveTextEnabled = uiState.liveTextEnabled,
+                videoEnabled = uiState.videoEnabled,
+                onToggleLiveText = onToggleLiveText,
+                onStartStopClick = handleStartStop,
+                onToggleVideo = handleToggleVideo,
+            )
         },
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 1. Models section
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(R.string.lively_section_models),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 12.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            if (!uiState.hasApiKey) {
+                ErrorBanner(
+                    message = stringResource(R.string.chat_no_key_banner),
+                    onClick = onOpenSettings,
                 )
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(DristiRadii.Card),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 56.dp)
-                                .clickable(role = Role.Button) { showModelDialog = true }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_mic),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(24.dp),
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.lively_voice_model),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = uiState.ttsModel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = SarvamVoiceConfig.modelDisplayName(uiState.ttsModel),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                painter = painterResource(R.drawable.ic_chevron_right),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                            modifier = Modifier.padding(start = 56.dp),
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 56.dp)
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_live),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(24.dp),
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Text(
-                                text = stringResource(R.string.lively_conversation_model),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = uiState.voiceLlmModel,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                            modifier = Modifier.padding(start = 56.dp),
-                        )
-                        InertRow(
-                            iconRes = R.drawable.ic_videocam,
-                            label = stringResource(R.string.lively_video_model),
-                            value = stringResource(R.string.lively_coming_soon),
-                        )
-                    }
-                }
+            }
+            if (uiState.micPermissionDeniedBanner) {
+                ErrorBanner(
+                    message = stringResource(R.string.voice_mic_permission_denied),
+                    onClick = onDismissMicPermissionBanner,
+                )
+            }
+            if (uiState.cameraPermissionDeniedBanner) {
+                ErrorBanner(
+                    message = stringResource(R.string.lively_camera_permission_denied),
+                    onClick = onDismissCameraPermissionBanner,
+                )
+            }
+            if (uiState.cameraUnavailableBanner) {
+                ErrorBanner(
+                    message = stringResource(R.string.lively_camera_unavailable),
+                    onClick = onDismissCameraUnavailableBanner,
+                )
             }
 
-            // 2. Voice type selector with LOCAL offline previews (zero API calls)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.lively_voice_type),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // Center stage: back camera preview (Audio+Video) or ambient voice orb (Audio only)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clip(RoundedCornerShape(DristiRadii.Card))
+                    .background(MaterialTheme.colorScheme.surfaceContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (uiState.videoEnabled && hasCameraPermission) {
+                    BackCameraPreview(
+                        modifier = Modifier.fillMaxSize(),
+                        onUnavailable = onCameraUnavailable,
                     )
-                    Text(
-                        text = stringResource(R.string.lively_offline_preview_badge),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-
-                uiState.previewError?.let { errorMsg ->
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(DristiRadii.Pill),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(12.dp),
                     ) {
                         Text(
-                            text = errorMsg,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            text = stringResource(R.string.lively_back_camera_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
                     }
+                } else {
+                    LivelyVoiceOrb(
+                        voiceState = uiState.voice.state,
+                        statusText = stateLabel,
+                    )
                 }
 
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(DristiRadii.Card),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
+                // Live transcript / reply overlay (visibility controlled by left button; always saved to DB)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = uiState.liveTextEnabled && (
+                        uiState.voice.partialTranscript.isNotBlank() ||
+                            !uiState.recentUserTranscript.isNullOrBlank() ||
+                            !uiState.recentAssistantReply.isNullOrBlank() ||
+                            uiState.voice.state == VoiceSessionState.ERROR
+                        ),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(12.dp),
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        availableSpeakers.forEachIndexed { index, speaker ->
-                            val selected = uiState.ttsSpeaker == speaker.id
-                            val isPlaying = uiState.playingSpeakerId == speaker.id
-                            val isLoading = uiState.loadingSpeakerId == speaker.id
-                            val cacheKey = VoicePreviewCacheKey.build(
-                                uiState.ttsModel,
-                                speaker.id,
-                                speaker.languageHint,
-                            )
-                            val isCached = cacheKey in uiState.cachedPreviewKeys
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 56.dp)
-                                    .clickable { onSelectSpeaker(speaker.id) }
-                                    .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RadioButton(
-                                    selected = selected,
-                                    onClick = { onSelectSpeaker(speaker.id) },
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = speaker.displayName,
-                                        style = MaterialTheme.typography.bodyLarge.copy(
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                        ),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = buildString {
-                                            append(speaker.id)
-                                            append(" · ")
-                                            append(speaker.gender)
-                                            if (isCached) {
-                                                append(" · ")
-                                                append("Cached")
-                                            }
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isCached) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                if (isLoading) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier
-                                            .padding(11.dp)
-                                            .size(22.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                } else {
-                                    IconButton(
-                                        onClick = { onPreviewSpeaker(speaker.id) },
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(RoundedCornerShape(22.dp)),
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isPlaying) Icons.Outlined.Close else Icons.Filled.PlayArrow,
-                                            contentDescription = stringResource(
-                                                if (isPlaying) R.string.lively_cd_stop_preview else R.string.lively_cd_play_preview,
-                                            ),
-                                            tint = if (isPlaying) {
-                                                MaterialTheme.colorScheme.error
-                                            } else {
-                                                MaterialTheme.colorScheme.primary
-                                            },
-                                            modifier = Modifier.size(22.dp),
-                                        )
-                                    }
-                                }
-                            }
-                            if (index < availableSpeakers.lastIndex) {
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant,
-                                    modifier = Modifier.padding(start = 56.dp),
-                                )
-                            }
-                        }
-
-                        if (uiState.ttsModel == SarvamVoiceConfig.TTS_MODEL_V4_FLASH) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                modifier = Modifier.padding(start = 56.dp),
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 52.dp)
-                                    .clickable(role = Role.Button) { showCustomSpeakerDialog = true }
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.lively_custom_speaker_row),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_chevron_right),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3. Session section
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(R.string.lively_section_session),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 12.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(DristiRadii.Card),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 56.dp)
-                                .clickable(role = Role.Switch) {
-                                    onToggleAutoDetectLanguage(!uiState.autoDetectLanguage)
-                                }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_tune),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(24.dp),
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Text(
-                                text = stringResource(R.string.settings_voice_auto_lang_title),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Switch(
-                                checked = uiState.autoDetectLanguage,
-                                onCheckedChange = onToggleAutoDetectLanguage,
-                            )
-                        }
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                            modifier = Modifier.padding(start = 56.dp),
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 56.dp)
-                                .clickable(role = Role.Switch) {
-                                    onToggleBargeIn(!uiState.bargeInEnabled)
-                                }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_schedule),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(24.dp),
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Column(modifier = Modifier.weight(1f)) {
+                            val userText = uiState.voice.partialTranscript.ifBlank {
+                                uiState.recentUserTranscript.orEmpty()
+                            }
+                            if (userText.isNotBlank()) {
                                 Text(
-                                    text = stringResource(R.string.lively_timings),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = stringResource(
-                                        if (uiState.bargeInEnabled) {
-                                            R.string.lively_timing_barge_in
-                                        } else {
-                                            R.string.lively_timing_standard
-                                        },
-                                    ),
+                                    text = stringResource(R.string.lively_you_label),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                Text(
+                                    text = userText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
-                            Switch(
-                                checked = uiState.bargeInEnabled,
-                                onCheckedChange = onToggleBargeIn,
-                            )
+                            val assistantText = uiState.recentAssistantReply.orEmpty()
+                            if (assistantText.isNotBlank()) {
+                                Text(
+                                    text = stringResource(R.string.lively_assistant_label),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = assistantText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (uiState.voice.state == VoiceSessionState.ERROR) {
+                                Text(
+                                    text = stateLabel,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
                         }
                     }
                 }
             }
-
-            Text(
-                text = stringResource(R.string.lively_footer_note),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 12.dp),
-            )
-            Spacer(modifier = Modifier.height(8.dp))
         }
     }
+}
 
-    if (showModelDialog) {
-        AlertDialog(
-            onDismissRequest = { showModelDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = {
-                Text(
-                    text = stringResource(R.string.lively_voice_model),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SarvamVoiceConfig.SUPPORTED_TTS_MODELS.forEach { model ->
-                        val selected = uiState.ttsModel == model.id
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    onSelectTtsModel(model.id)
-                                    showModelDialog = false
-                                }
-                                .padding(horizontal = 4.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            RadioButton(
-                                selected = selected,
-                                onClick = {
-                                    onSelectTtsModel(model.id)
-                                    showModelDialog = false
-                                },
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = model.displayName,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = "${model.id} · ${model.subtitle}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showModelDialog = false }) {
-                    Text(stringResource(R.string.action_close))
-                }
-            },
-        )
+@Composable
+private fun LivelyVoiceOrb(
+    voiceState: VoiceSessionState,
+    statusText: String,
+) {
+    val isPulsing = voiceState == VoiceSessionState.LISTENING ||
+        voiceState == VoiceSessionState.SPEAKING ||
+        voiceState == VoiceSessionState.CONNECTING ||
+        voiceState == VoiceSessionState.PROCESSING
+
+    val infiniteTransition = rememberInfiniteTransition(label = "lively_orb")
+    val pulse by infiniteTransition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "lively_orb_scale",
+    )
+
+    val orbColor = when (voiceState) {
+        VoiceSessionState.LISTENING -> MaterialTheme.colorScheme.primary
+        VoiceSessionState.SPEAKING -> MaterialTheme.colorScheme.tertiary
+        VoiceSessionState.PROCESSING, VoiceSessionState.CONNECTING -> MaterialTheme.colorScheme.secondary
+        VoiceSessionState.ERROR -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.outlineVariant
     }
 
-    if (showCustomSpeakerDialog) {
-        var customId by remember(uiState.ttsSpeaker) { mutableStateOf(uiState.ttsSpeaker) }
-        AlertDialog(
-            onDismissRequest = { showCustomSpeakerDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = {
-                Text(
-                    text = stringResource(R.string.settings_voice_custom_speaker_label),
-                    style = MaterialTheme.typography.titleLarge,
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+        modifier = Modifier.padding(24.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(136.dp)
+                .scale(if (isPulsing) pulse else 1f)
+                .clip(CircleShape)
+                .background(orbColor.copy(alpha = 0.22f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(84.dp)
+                    .clip(CircleShape)
+                    .background(orbColor),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_live),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(36.dp),
                 )
-            },
-            text = {
-                OutlinedTextField(
-                    value = customId,
-                    onValueChange = { customId = it },
-                    supportingText = {
-                        Text(stringResource(R.string.settings_voice_custom_speaker_helper))
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val trimmed = customId.trim()
-                        if (trimmed.isNotEmpty()) {
-                            onSelectSpeaker(trimmed)
-                        }
-                        showCustomSpeakerDialog = false
-                    },
-                ) {
-                    Text(stringResource(R.string.action_save))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCustomSpeakerDialog = false }) {
-                    Text(stringResource(R.string.action_close))
-                }
+            }
+        }
+        Text(
+            text = statusText,
+            style = MaterialTheme.typography.titleMedium,
+            color = if (voiceState == VoiceSessionState.ERROR) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurface
             },
         )
     }
 }
 
 @Composable
-private fun InertRow(
-    iconRes: Int,
-    label: String,
-    value: String,
+private fun LivelyBottomBar(
+    isActive: Boolean,
+    liveTextEnabled: Boolean,
+    videoEnabled: Boolean,
+    onToggleLiveText: () -> Unit,
+    onStartStopClick: () -> Unit,
+    onToggleVideo: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .alpha(0.65f)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 20.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(24.dp),
+        // Left: Live text toggle
+        val textCd = stringResource(
+            if (liveTextEnabled) R.string.cd_lively_live_text_on else R.string.cd_lively_live_text_off,
         )
-        Spacer(modifier = Modifier.width(16.dp))
+        LivelySecondaryControl(
+            iconRes = R.drawable.ic_description,
+            label = stringResource(R.string.lively_label_text),
+            contentDescription = textCd,
+            selected = liveTextEnabled,
+            onClick = onToggleLiveText,
+        )
+
+        // Center (big): Start / Stop
+        val centerCd = stringResource(if (isActive) R.string.cd_lively_stop else R.string.cd_lively_start)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(76.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isActive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
+                    .clickable(role = Role.Button, onClick = onStartStopClick)
+                    .semantics { contentDescription = centerCd },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isActive) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onError,
+                        modifier = Modifier.size(32.dp),
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_mic),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(if (isActive) R.string.lively_label_stop else R.string.lively_label_start),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+
+        // Right: Audio / Audio+Video toggle (back camera only)
+        val videoCd = stringResource(
+            if (videoEnabled) R.string.cd_lively_audio_video else R.string.cd_lively_audio_only,
+        )
+        LivelySecondaryControl(
+            iconRes = if (videoEnabled) R.drawable.ic_videocam else R.drawable.ic_live,
+            label = stringResource(if (videoEnabled) R.string.lively_label_video else R.string.lively_label_audio),
+            contentDescription = videoCd,
+            selected = videoEnabled,
+            onClick = onToggleVideo,
+        )
+    }
+}
+
+@Composable
+private fun LivelySecondaryControl(
+    iconRes: Int,
+    label: String,
+    contentDescription: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.width(84.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(
+                    if (selected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                )
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { this.contentDescription = contentDescription },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.size(24.dp),
+            )
+        }
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

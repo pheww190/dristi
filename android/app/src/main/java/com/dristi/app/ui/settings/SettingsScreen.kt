@@ -1,19 +1,12 @@
 package com.dristi.app.ui.settings
 
 import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.ClipDescription
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
-import android.os.PersistableBundle
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -46,11 +39,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -80,7 +71,6 @@ import androidx.compose.ui.unit.dp
 import com.dristi.app.R
 import com.dristi.app.data.settings.SettingsRepository
 import com.dristi.app.data.voice.SarvamVoiceConfig
-import com.dristi.app.data.voice.VoiceOutputMode
 import com.dristi.app.ui.components.ConfirmDialog
 import com.dristi.app.ui.theme.DristiRadii
 import com.dristi.app.ui.theme.ThemeMode
@@ -94,26 +84,20 @@ fun SettingsScreen(
     themeMode: ThemeMode,
     onCycleTheme: () -> Unit,
     onApiKeyChange: (String) -> Unit,
+    onRevealApiKey: () -> Unit,
+    onHideDecryptedKey: () -> Unit,
+    onCopyApiKey: (clipboardLabel: String) -> Unit,
     onEndpointUrlChange: (String) -> Unit,
     onModelChange: (String) -> Unit,
     onResetDefaults: () -> Unit,
     onSaveClick: (blankKeyError: String, invalidEndpointError: String, blankModelError: String) -> Unit,
     onClearClick: () -> Unit,
     onSelectLanguage: (String) -> Unit,
+    onOpenLivelySettings: () -> Unit,
     onConsumeFeedback: () -> Unit,
     onBackClick: () -> Unit,
     onTestConnectionClick: () -> Unit = {},
-    onSelectTtsSpeaker: (String) -> Unit = {},
-    onToggleAutoDetectLanguage: (Boolean) -> Unit = {},
-    onSelectOutputMode: (VoiceOutputMode) -> Unit = {},
-    onTtsPaceChange: (Float) -> Unit = {},
-    onTtsPitchChange: (Float) -> Unit = {},
-    onTtsLoudnessChange: (Float) -> Unit = {},
-    onTtsTemperatureChange: (Float) -> Unit = {},
-    onResetVoiceTuning: () -> Unit = {},
-    onPreviewVoice: () -> Unit = {},
     onResetUsageStats: () -> Unit = {},
-    onToggleBargeIn: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -121,14 +105,11 @@ fun SettingsScreen(
 
     var showProfileSheet by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
-    var showSpeakerDialog by remember { mutableStateOf(false) }
-    var showOutputModeDialog by remember { mutableStateOf(false) }
-    var showVoiceCustomizeSheet by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
 
     val savedMessage = stringResource(R.string.settings_saved)
     val clearedMessage = stringResource(R.string.settings_cleared)
-    val copiedMessage = stringResource(R.string.settings_copied)
+    val copiedMessage = stringResource(R.string.settings_copied_clears)
     val nothingToCopyMessage = stringResource(R.string.settings_nothing_to_copy)
     val openLinkError = stringResource(R.string.settings_open_link_error)
     val clipboardLabel = stringResource(R.string.settings_clipboard_label)
@@ -147,6 +128,14 @@ fun SettingsScreen(
             }
             SettingsFeedback.CLEARED -> {
                 snackbarHostState.showSnackbar(clearedMessage)
+                onConsumeFeedback()
+            }
+            SettingsFeedback.COPIED -> {
+                snackbarHostState.showSnackbar(copiedMessage)
+                onConsumeFeedback()
+            }
+            SettingsFeedback.NOTHING_TO_COPY -> {
+                snackbarHostState.showSnackbar(nothingToCopyMessage)
                 onConsumeFeedback()
             }
             null -> Unit
@@ -268,96 +257,13 @@ fun SettingsScreen(
                 )
             }
 
-            // 3b. "Voice"
-            SettingsSection(title = stringResource(R.string.settings_voice_section)) {
-                // Auto-detect spoken language
+            // 3b. "Lively" (merges all voice, audio, video, detection & crop settings)
+            GroupedCard {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .clickable(role = Role.Switch) {
-                            onToggleAutoDetectLanguage(!uiState.autoDetectLanguage)
-                        }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_tune),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp),
-                    )
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.settings_voice_auto_lang_title),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_voice_auto_lang_subtitle),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Switch(
-                        checked = uiState.autoDetectLanguage,
-                        onCheckedChange = onToggleAutoDetectLanguage,
-                    )
-                }
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(start = 56.dp),
-                )
-                // Case I vs Case II display script mode
-                SettingsRow(
-                    leadingPainter = painterResource(R.drawable.ic_description),
-                    label = stringResource(R.string.settings_voice_output_mode_title),
-                    value = stringResource(
-                        if (uiState.outputMode == VoiceOutputMode.ENGLISH_TRANSLITERATED) {
-                            R.string.settings_voice_output_english
-                        } else {
-                            R.string.settings_voice_output_native
-                        },
-                    ),
-                    onClick = { showOutputModeDialog = true },
-                    trailingIcon = painterResource(R.drawable.ic_chevron_right),
-                )
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(start = 56.dp),
-                )
-                val speakerLabel = SarvamVoiceConfig.VERIFIED_TTS_SPEAKERS
-                    .firstOrNull { it.id == uiState.ttsSpeaker }
-                    ?.displayName ?: uiState.ttsSpeaker
-                SettingsRow(
-                    leadingPainter = painterResource(R.drawable.ic_mic),
-                    label = stringResource(R.string.settings_voice_speaker_label),
-                    value = speakerLabel,
-                    onClick = { showSpeakerDialog = true },
-                    trailingIcon = painterResource(R.drawable.ic_chevron_right),
-                )
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(start = 56.dp),
-                )
-                SettingsRow(
-                    leadingPainter = painterResource(R.drawable.ic_tune),
-                    label = stringResource(R.string.settings_voice_customize_title),
-                    value = String.format(java.util.Locale.US, "%.2gx", uiState.ttsPace),
-                    onClick = { showVoiceCustomizeSheet = true },
-                    trailingIcon = painterResource(R.drawable.ic_chevron_right),
-                )
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(start = 56.dp),
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .clickable(role = Role.Switch) { onToggleBargeIn(!uiState.bargeInEnabled) }
+                        .heightIn(min = 60.dp)
+                        .clickable(role = Role.Button, onClick = onOpenLivelySettings)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -370,20 +276,26 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.width(16.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(R.string.settings_voice_barge_in_title),
+                            text = stringResource(R.string.settings_row_lively),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = stringResource(R.string.settings_voice_barge_in_subtitle),
+                            text = stringResource(R.string.settings_row_lively_subtitle),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Switch(
-                        checked = uiState.bargeInEnabled,
-                        onCheckedChange = onToggleBargeIn,
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chevron_right),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
@@ -549,7 +461,11 @@ fun SettingsScreen(
         var showKey by remember { mutableStateOf(false) }
 
         ModalBottomSheet(
-            onDismissRequest = { showProfileSheet = false },
+            onDismissRequest = {
+                showKey = false
+                onHideDecryptedKey()
+                showProfileSheet = false
+            },
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -573,6 +489,11 @@ fun SettingsScreen(
                     value = uiState.apiKey,
                     onValueChange = onApiKeyChange,
                     label = { Text(stringResource(R.string.settings_api_key_label)) },
+                    placeholder = if (uiState.hasKey && !uiState.apiKeyLoaded) {
+                        { Text("••••••••••••••••") }
+                    } else {
+                        null
+                    },
                     supportingText = {
                         Text(
                             text = uiState.apiKeyError ?: stringResource(R.string.settings_api_key_helper),
@@ -588,7 +509,12 @@ fun SettingsScreen(
                     trailingIcon = {
                         Row {
                             IconButton(
-                                onClick = { showKey = !showKey },
+                                onClick = {
+                                    if (!showKey) {
+                                        onRevealApiKey()
+                                    }
+                                    showKey = !showKey
+                                },
                                 modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(
@@ -602,27 +528,7 @@ fun SettingsScreen(
                                 )
                             }
                             IconButton(
-                                onClick = {
-                                    val key = uiState.apiKey.trim()
-                                    if (key.isEmpty()) {
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(nothingToCopyMessage)
-                                        }
-                                    } else {
-                                        val clipboard = context.getSystemService(ClipboardManager::class.java)
-                                        val clip = ClipData.newPlainText(clipboardLabel, key).apply {
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                                description.extras = PersistableBundle().apply {
-                                                    putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
-                                                }
-                                            }
-                                        }
-                                        clipboard?.setPrimaryClip(clip)
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(copiedMessage)
-                                        }
-                                    }
-                                },
+                                onClick = { onCopyApiKey(clipboardLabel) },
                                 modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(
@@ -791,247 +697,6 @@ fun SettingsScreen(
         )
     }
 
-    if (showOutputModeDialog) {
-        AlertDialog(
-            onDismissRequest = { showOutputModeDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = {
-                Text(
-                    text = stringResource(R.string.settings_voice_output_mode_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        Triple(
-                            VoiceOutputMode.NATIVE,
-                            R.string.settings_voice_output_native,
-                            R.string.settings_voice_output_native_desc,
-                        ),
-                        Triple(
-                            VoiceOutputMode.ENGLISH_TRANSLITERATED,
-                            R.string.settings_voice_output_english,
-                            R.string.settings_voice_output_english_desc,
-                        ),
-                    ).forEach { (mode, titleRes, descRes) ->
-                        val selected = uiState.outputMode == mode
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    onSelectOutputMode(mode)
-                                    showOutputModeDialog = false
-                                }
-                                .padding(horizontal = 4.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            RadioButton(
-                                selected = selected,
-                                onClick = {
-                                    onSelectOutputMode(mode)
-                                    showOutputModeDialog = false
-                                },
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(titleRes),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = stringResource(descRes),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showOutputModeDialog = false }) {
-                    Text(stringResource(R.string.action_close))
-                }
-            },
-        )
-    }
-
-    if (showSpeakerDialog) {
-        var customSpeaker by remember(uiState.ttsSpeaker) { mutableStateOf(uiState.ttsSpeaker) }
-        AlertDialog(
-            onDismissRequest = { showSpeakerDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = {
-                Text(
-                    text = stringResource(R.string.settings_voice_speaker_label),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    SarvamVoiceConfig.VERIFIED_TTS_SPEAKERS.forEach { speaker ->
-                        val selected = speaker.id == uiState.ttsSpeaker
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    onSelectTtsSpeaker(speaker.id)
-                                    showSpeakerDialog = false
-                                }
-                                .padding(horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(
-                                selected = selected,
-                                onClick = {
-                                    onSelectTtsSpeaker(speaker.id)
-                                    showSpeakerDialog = false
-                                },
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = speaker.displayName,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    OutlinedTextField(
-                        value = customSpeaker,
-                        onValueChange = { customSpeaker = it },
-                        label = { Text(stringResource(R.string.settings_voice_custom_speaker_label)) },
-                        supportingText = {
-                            Text(stringResource(R.string.settings_voice_custom_speaker_helper))
-                        },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val trimmed = customSpeaker.trim()
-                        if (trimmed.isNotEmpty()) {
-                            onSelectTtsSpeaker(trimmed)
-                        }
-                        showSpeakerDialog = false
-                    },
-                ) {
-                    Text(stringResource(R.string.action_save))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSpeakerDialog = false }) {
-                    Text(stringResource(R.string.action_close))
-                }
-            },
-        )
-    }
-
-    if (showVoiceCustomizeSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showVoiceCustomizeSheet = false },
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_voice_customize_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-
-                VoiceTuningSlider(
-                    label = stringResource(R.string.settings_voice_pace_label),
-                    value = uiState.ttsPace,
-                    valueRange = SarvamVoiceConfig.MIN_TTS_PACE..SarvamVoiceConfig.MAX_TTS_PACE,
-                    valueText = String.format(java.util.Locale.US, "%.2fx", uiState.ttsPace),
-                    onValueChange = onTtsPaceChange,
-                )
-                VoiceTuningSlider(
-                    label = stringResource(R.string.settings_voice_pitch_label),
-                    value = uiState.ttsPitch,
-                    valueRange = SarvamVoiceConfig.MIN_TTS_PITCH..SarvamVoiceConfig.MAX_TTS_PITCH,
-                    valueText = String.format(java.util.Locale.US, "%+.2f", uiState.ttsPitch),
-                    onValueChange = onTtsPitchChange,
-                )
-                VoiceTuningSlider(
-                    label = stringResource(R.string.settings_voice_loudness_label),
-                    value = uiState.ttsLoudness,
-                    valueRange = SarvamVoiceConfig.MIN_TTS_LOUDNESS..SarvamVoiceConfig.MAX_TTS_LOUDNESS,
-                    valueText = String.format(java.util.Locale.US, "%.2f", uiState.ttsLoudness),
-                    onValueChange = onTtsLoudnessChange,
-                )
-                VoiceTuningSlider(
-                    label = stringResource(R.string.settings_voice_temperature_label),
-                    value = uiState.ttsTemperature,
-                    valueRange = SarvamVoiceConfig.MIN_TTS_TEMPERATURE..SarvamVoiceConfig.MAX_TTS_TEMPERATURE,
-                    valueText = String.format(java.util.Locale.US, "%.2f", uiState.ttsTemperature),
-                    onValueChange = onTtsTemperatureChange,
-                )
-
-                uiState.voicePreviewError?.let { errMsg ->
-                    Text(
-                        text = errMsg,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = onResetVoiceTuning) {
-                        Text(stringResource(R.string.settings_voice_reset_tuning))
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    Button(
-                        onClick = onPreviewVoice,
-                        enabled = !uiState.isPreviewingVoice,
-                        shape = RoundedCornerShape(DristiRadii.Pill),
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                if (uiState.isPreviewingVoice) {
-                                    R.string.settings_voice_previewing
-                                } else {
-                                    R.string.settings_voice_preview
-                                },
-                            ),
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-        }
-    }
-
     if (showSignOutConfirm) {
         ConfirmDialog(
             title = stringResource(R.string.settings_sign_out_title),
@@ -1044,40 +709,6 @@ fun SettingsScreen(
                 onClearClick()
             },
             onDismiss = { showSignOutConfirm = false },
-        )
-    }
-}
-
-@Composable
-private fun VoiceTuningSlider(
-    label: String,
-    value: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
-    valueText: String,
-    onValueChange: (Float) -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = valueText,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = valueRange,
-            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

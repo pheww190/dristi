@@ -16,6 +16,7 @@ import com.dristi.app.data.voice.SarvamVoiceConfig
 import com.dristi.app.data.voice.VoiceOutputMode
 import com.dristi.app.data.voice.VoicePreviewDatabase
 import com.dristi.app.domain.chat.ChatService
+import com.dristi.app.domain.tools.ToolOrigin
 import com.dristi.app.domain.tools.ToolRegistry
 import com.dristi.app.domain.voice.VoiceSessionManager
 import com.dristi.app.platform.audio.AudioPlayer
@@ -84,12 +85,22 @@ class AppContainer(context: Context) {
         )
     }
 
+    private fun buildInteractiveChatService(
+        settingsProvider: suspend () -> ApiSettings,
+        systemPromptProvider: (() -> String?)? = null,
+    ): ChatService = OpenAiChatService(
+        settingsProvider = settingsProvider,
+        toolSchemasProvider = { toolRegistry.schemas() },
+        toolExecutor = { name, args ->
+            toolRegistry.execute(name, args, origin = ToolOrigin.INTERACTIVE)
+        },
+        includeTools = true,
+        systemPromptProvider = systemPromptProvider,
+    )
+
     val chatService: ChatService by lazy {
-        OpenAiChatService(
-            apiSettingsFlow = settingsRepository.apiSettings,
-            toolSchemasProvider = { toolRegistry.schemas() },
-            toolExecutor = toolRegistry::execute,
-            includeTools = true,
+        buildInteractiveChatService(
+            settingsProvider = { settingsRepository.apiSettings.first() },
         )
     }
 
@@ -143,7 +154,7 @@ class AppContainer(context: Context) {
     )
 
     val voiceChatService: ChatService by lazy {
-        OpenAiChatService(
+        buildInteractiveChatService(
             settingsProvider = {
                 val base = settingsRepository.apiSettings.first()
                 val voice = settingsRepository.voiceSettings.first()
@@ -153,7 +164,6 @@ class AppContainer(context: Context) {
                     model = voice.voiceModel.ifBlank { SarvamVoiceConfig.VOICE_LLM_MODEL },
                 )
             },
-            includeTools = false,
             systemPromptProvider = { dynamicVoiceSystemPrompt },
         )
     }

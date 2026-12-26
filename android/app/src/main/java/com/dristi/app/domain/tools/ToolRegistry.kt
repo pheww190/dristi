@@ -9,6 +9,17 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
+/**
+ * Origin of a tool call used to decide whether the user-managed tool permission gate applies.
+ * - [INTERACTIVE]: the user is actively present in Chat or Lively; tool-permission toggles are bypassed
+ *   (Android OS runtime/special-access checks still apply inside each tool).
+ * - [AGENT]: scheduled, background, triggered, or external/MCP calls; gated by [ToolPermissionGate].
+ */
+enum class ToolOrigin {
+    INTERACTIVE,
+    AGENT,
+}
+
 class ToolRegistry(
     private val tools: List<Tool>,
     private val permissionGate: ToolPermissionGate,
@@ -27,11 +38,15 @@ class ToolRegistry(
         )
     }
 
-    suspend fun execute(name: String, args: JsonObject): ToolResult {
+    suspend fun execute(
+        name: String,
+        args: JsonObject,
+        origin: ToolOrigin = ToolOrigin.AGENT,
+    ): ToolResult {
         val tool = byName[name]
             ?: return ToolResult.Failure(AppError.InvalidArguments(name, "Unknown tool"))
 
-        if (!permissionGate.isEnabled(tool.permissionId)) {
+        if (origin == ToolOrigin.AGENT && !permissionGate.isEnabled(tool.permissionId)) {
             return ToolResult.Failure(AppError.PermissionDenied(tool.permissionId))
         }
 

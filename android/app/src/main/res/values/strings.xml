@@ -319,4 +319,63 @@
     <string name="settings_usage_tts_chars">TTS characters</string>
     <string name="settings_usage_reset">Reset local counters</string>
     <string name="settings_usage_seconds_fmt">%1$.1f s</string>
+
+    <!-- Clipboard security -->
+    <string name="settings_copied_clears">API key copied (clears in 30s)</string>
+    <string name="settings_row_lively">Lively</string>
+    <string name="settings_row_lively_subtitle">Voice, audio, video &amp; detection</string>
+
+    <!-- Settings -> Lively -->
+    <string name="lively_settings_title">Lively</string>
+    <string name="lively_settings_section_voice">Voice &amp; Speech</string>
+    <string name="lively_settings_section_models">Models</string>
+    <string name="lively_settings_section_vision">Vision &amp; Documents</string>
+    <string name="lively_settings_video_model_label">Video model (optional)</string>
+    <string name="lively_settings_video_model_helper">Used when Audio + Video is enabled</string>
+    <string name="lively_settings_doc_ai_title">Document AI</string>
+    <string name="lively_settings_doc_ai_subtitle">Recognize text and structure from documents</string>
+    <string name="lively_settings_ai_mode_title">AI mode</string>
+    <string name="lively_settings_ai_mode_audio">Audio only</string>
+    <string name="lively_settings_ai_mode_vision_audio">Vision + Audio</string>
+    <string name="lively_settings_detection_mode_title">Detection mode</string>
+    <string name="lively_settings_detection_object">Object detection</string>
+    <string name="lively_settings_detection_document">Document detection</string>
+    <string name="lively_settings_detection_engine_title">Detection engine</string>
+    <string name="lively_settings_engine_mediapipe">MediaPipe</string>
+    <string name="lively_settings_engine_yolo">YOLO</string>
+    <string name="lively_settings_crop_mode_title">Crop mode</string>
+    <string name="lively_settings_crop_user">User-driven</string>
+    <string name="lively_settings_crop_scanner">Doc scanner</string>
+
+    <!-- Lively live screen -->
+    <string name="cd_lively_settings">Lively settings</string>
+    <string name="cd_lively_live_text_on">Hide live text</string>
+    <string name="cd_lively_live_text_off">Show live text</string>
+    <string name="cd_lively_start">Start live session</string>
+    <string name="cd_lively_stop">Stop live session</string>
+    <string name="cd_lively_audio_only">Switch to Audio + Video</string>
+    <string name="cd_lively_audio_video">Switch to Audio only</string>
+    <string name="lively_label_text">Text</string>
+    <string name="lively_label_start">Start</string>
+    <string name="lively_label_stop">Stop</string>
+    <string name="lively_label_audio">Audio</string>
+    <string name="lively_label_video">Audio+Video</string>
+    <string name="lively_state_idle">Ready to talk</string>
+    <string name="lively_camera_permission_denied">Camera permission is required for Audio + Video.</string>
+    <string name="lively_camera_unavailable">Back camera preview unavailable.</string>
+    <string name="lively_back_camera_badge">Back camera</string>
+    <string name="lively_you_label">You</string>
+    <string name="lively_assistant_label">Dristi</string>
+
+    <!-- Chat one-shot dictation -->
+    <string name="cd_dictate_start">Dictate message</string>
+    <string name="cd_dictate_stop">Stop dictation</string>
+    <string name="dictation_listening">Listening…</string>
+    <string name="dictation_picker_title">Speech engine</string>
+    <string name="dictation_engine_android">Android (on-device)</string>
+    <string name="dictation_engine_google">Google</string>
+    <string name="dictation_engine_sarvam">Sarvam STT</string>
+    <string name="dictation_unavailable">Speech recognition is not available on this device.</string>
+    <string name="dictation_no_speech">No speech detected.</string>
+    <string name="dictation_error">Dictation failed (%1$d).</string>
 </resources>
