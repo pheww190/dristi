@@ -13,6 +13,7 @@ import com.dristi.app.domain.tools.Tool
 import com.dristi.app.domain.tools.ToolPermissions
 import com.dristi.app.domain.tools.ToolRegistry
 import com.dristi.app.domain.tools.ToolResult
+import com.dristi.app.domain.tools.currentConversationId
 import com.dristi.app.domain.tools.schema.JsonSchema
 import com.dristi.app.platform.scheduler.TaskScheduler
 import java.time.Instant
@@ -110,6 +111,7 @@ class CreateScheduledTaskTool(
             schedule = spec,
             enabled = true,
             createdBy = TaskCreator.AI,
+            conversationId = currentConversationId(),
         )
         taskScheduler.scheduleAiTask(saved)
         return ToolResult.Success("Scheduled AI task '${saved.title}' (${saved.id}) — $summary")
@@ -248,6 +250,7 @@ class CreateOfflineTaskTool(
             schedule = spec,
             enabled = true,
             createdBy = TaskCreator.AI,
+            conversationId = currentConversationId(),
         )
         taskScheduler.scheduleOfflineTask(saved)
         return ToolResult.Success("Scheduled offline task '${saved.title}' (${saved.id}) — $toolName, $summary")

@@ -13,6 +13,12 @@ interface TaskDao {
     @Query("SELECT * FROM scheduled_tasks ORDER BY enabled DESC, nextRunAt ASC")
     fun observeScheduledTasks(): Flow<List<ScheduledTaskEntity>>
 
+    @Query("SELECT * FROM scheduled_tasks WHERE conversationId = :conversationId ORDER BY createdAt DESC")
+    fun observeScheduledTasksByConversation(conversationId: String): Flow<List<ScheduledTaskEntity>>
+
+    @Query("SELECT * FROM scheduled_tasks WHERE conversationId = :conversationId ORDER BY createdAt DESC")
+    suspend fun getScheduledTasksByConversation(conversationId: String): List<ScheduledTaskEntity>
+
     @Query("SELECT * FROM scheduled_tasks WHERE enabled = 1 ORDER BY nextRunAt ASC")
     suspend fun getEnabledScheduledTasks(): List<ScheduledTaskEntity>
 
@@ -37,6 +43,12 @@ interface TaskDao {
     // Offline Device Tasks
     @Query("SELECT * FROM offline_tasks ORDER BY enabled DESC, nextRunAt ASC")
     fun observeOfflineTasks(): Flow<List<OfflineTaskEntity>>
+
+    @Query("SELECT * FROM offline_tasks WHERE conversationId = :conversationId ORDER BY createdAt DESC")
+    fun observeOfflineTasksByConversation(conversationId: String): Flow<List<OfflineTaskEntity>>
+
+    @Query("SELECT * FROM offline_tasks WHERE conversationId = :conversationId ORDER BY createdAt DESC")
+    suspend fun getOfflineTasksByConversation(conversationId: String): List<OfflineTaskEntity>
 
     @Query("SELECT * FROM offline_tasks WHERE enabled = 1 ORDER BY nextRunAt ASC")
     suspend fun getEnabledOfflineTasks(): List<OfflineTaskEntity>
@@ -68,4 +80,41 @@ interface TaskDao {
 
     @Query("DELETE FROM task_runs WHERE taskId = :taskId")
     suspend fun deleteRunsForTask(taskId: String)
+
+    // Device items ("On this device")
+    @Query(
+        """
+        SELECT * FROM device_items
+        WHERE status = 'ACTIVE'
+        ORDER BY COALESCE(timeMs, 9223372036854775807) ASC, createdAt DESC
+        """,
+    )
+    fun observeActiveDeviceItems(): Flow<List<DeviceItemEntity>>
+
+    @Query(
+        """
+        SELECT * FROM device_items
+        WHERE status = 'ACTIVE'
+        ORDER BY COALESCE(timeMs, 9223372036854775807) ASC, createdAt DESC
+        """,
+    )
+    suspend fun getActiveDeviceItems(): List<DeviceItemEntity>
+
+    @Query("SELECT * FROM device_items WHERE conversationId = :conversationId ORDER BY createdAt DESC")
+    fun observeDeviceItemsByConversation(conversationId: String): Flow<List<DeviceItemEntity>>
+
+    @Query("SELECT * FROM device_items WHERE conversationId = :conversationId ORDER BY createdAt DESC")
+    suspend fun getDeviceItemsByConversation(conversationId: String): List<DeviceItemEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDeviceItem(item: DeviceItemEntity)
+
+    @Query("UPDATE device_items SET status = :status WHERE id = :id")
+    suspend fun updateDeviceItemStatus(id: String, status: String)
+
+    @Query("UPDATE device_items SET status = :status WHERE kind = :kind AND externalId = :externalId AND status = 'ACTIVE'")
+    suspend fun updateDeviceItemStatusByExternal(kind: String, externalId: String, status: String)
+
+    @Query("UPDATE device_items SET status = 'DONE' WHERE status = 'ACTIVE' AND timeMs IS NOT NULL AND timeMs <= :nowMs")
+    suspend fun markExpiredDeviceItemsDone(nowMs: Long)
 }

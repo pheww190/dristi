@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.dristi.app.data.notes.NoteEntity
 import com.dristi.app.data.notes.NoteRepository
 import com.dristi.app.data.notes.ReminderRepeat
+import com.dristi.app.data.scheduler.DeviceItemKind
+import com.dristi.app.data.scheduler.DeviceItemStatus
+import com.dristi.app.data.scheduler.TaskRepository
 import com.dristi.app.platform.notes.ReminderScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +25,7 @@ data class NotesUiState(
 class NotesViewModel(
     private val noteRepository: NoteRepository,
     private val reminderScheduler: ReminderScheduler,
+    private val taskRepository: TaskRepository? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(NotesUiState())
@@ -62,6 +66,13 @@ class NotesViewModel(
                 )
                 if (created.remindAt != null && created.remindAt > 0L) {
                     reminderScheduler.schedule(created)
+                    taskRepository?.recordDeviceItem(
+                        kind = DeviceItemKind.REMINDER,
+                        title = created.title,
+                        timeMs = created.remindAt,
+                        externalId = created.id,
+                        conversationId = created.conversationId,
+                    )
                 }
             } else {
                 val existing = noteRepository.getById(id)
@@ -71,13 +82,27 @@ class NotesViewModel(
                     existing.remindAt != normalizedNewRemind ||
                     existing.repeatEnum() != repeat
                 if (reminderChanged) {
+                    taskRepository?.markDeviceItemStatusByExternal(
+                        kind = DeviceItemKind.REMINDER,
+                        externalId = id,
+                        status = DeviceItemStatus.CANCELLED,
+                    )
                     if (normalizedNewRemind != null) {
                         val updated = noteRepository.setReminder(
                             id = id,
                             remindAt = normalizedNewRemind,
                             repeat = repeat,
                         )
-                        if (updated != null) reminderScheduler.schedule(updated)
+                        if (updated != null) {
+                            reminderScheduler.schedule(updated)
+                            taskRepository?.recordDeviceItem(
+                                kind = DeviceItemKind.REMINDER,
+                                title = updated.title,
+                                timeMs = normalizedNewRemind,
+                                externalId = updated.id,
+                                conversationId = updated.conversationId,
+                            )
+                        }
                     } else {
                         reminderScheduler.cancel(id)
                         noteRepository.clearReminder(id)
@@ -93,18 +118,25 @@ class NotesViewModel(
         viewModelScope.launch {
             reminderScheduler.cancel(id)
             noteRepository.deleteNote(id)
+            taskRepository?.markDeviceItemStatusByExternal(
+                kind = DeviceItemKind.REMINDER,
+                externalId = id,
+                status = DeviceItemStatus.CANCELLED,
+            )
         }
     }
 
     class Factory(
         private val noteRepository: NoteRepository,
         private val reminderScheduler: ReminderScheduler,
+        private val taskRepository: TaskRepository? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             NotesViewModel(
                 noteRepository = noteRepository,
                 reminderScheduler = reminderScheduler,
+                taskRepository = taskRepository,
             ) as T
     }
 }

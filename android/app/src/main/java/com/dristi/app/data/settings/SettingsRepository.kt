@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.dristi.app.core.log.Log
 import com.dristi.app.data.voice.SarvamVoiceConfig
+import com.dristi.app.data.voice.SttMode
 import com.dristi.app.data.voice.VoiceOutputMode
 import com.dristi.app.domain.lively.LivelyAiMode
 import com.dristi.app.domain.lively.LivelyCropMode
@@ -36,6 +37,7 @@ data class VoiceSettings(
     val languageCode: String = SettingsRepository.DEFAULT_LANGUAGE,
     val autoDetectLanguage: Boolean = true,
     val outputMode: VoiceOutputMode = VoiceOutputMode.NATIVE,
+    val sttMode: SttMode = SttMode.TRANSCRIBE,
     val ttsPace: Float = SarvamVoiceConfig.DEFAULT_TTS_PACE,
     val ttsPitch: Float = SarvamVoiceConfig.DEFAULT_TTS_PITCH,
     val ttsLoudness: Float = SarvamVoiceConfig.DEFAULT_TTS_LOUDNESS,
@@ -65,6 +67,7 @@ class SettingsRepository(
     private val keyTtsSpeaker = stringPreferencesKey("tts_speaker")
     private val keyAutoDetectLang = booleanPreferencesKey("voice_auto_detect_lang")
     private val keyOutputMode = stringPreferencesKey("voice_output_mode")
+    private val keySttMode = stringPreferencesKey("lively_stt_mode")
     private val keyTtsPace = floatPreferencesKey("tts_pace")
     private val keyTtsPitch = floatPreferencesKey("tts_pitch")
     private val keyTtsLoudness = floatPreferencesKey("tts_loudness")
@@ -140,6 +143,7 @@ class SettingsRepository(
         val savedCropMode = prefs[keyCropMode]
             ?.let { raw -> runCatching { LivelyCropMode.valueOf(raw) }.getOrNull() }
             ?: LivelyCropMode.USER_DRIVEN
+        val savedSttMode = SttMode.parse(prefs[keySttMode])
         VoiceSettings(
             voiceModel = prefs[keyVoiceModel]?.takeIf { it.isNotBlank() }
                 ?: SarvamVoiceConfig.VOICE_LLM_MODEL,
@@ -150,6 +154,7 @@ class SettingsRepository(
                 ?: DEFAULT_LANGUAGE,
             autoDetectLanguage = prefs[keyAutoDetectLang] ?: true,
             outputMode = savedOutputMode,
+            sttMode = savedSttMode,
             ttsPace = (prefs[keyTtsPace] ?: SarvamVoiceConfig.DEFAULT_TTS_PACE)
                 .coerceIn(SarvamVoiceConfig.MIN_TTS_PACE, SarvamVoiceConfig.MAX_TTS_PACE),
             ttsPitch = (prefs[keyTtsPitch] ?: SarvamVoiceConfig.DEFAULT_TTS_PITCH)
@@ -356,6 +361,12 @@ class SettingsRepository(
     suspend fun setLivelyVideoEnabled(enabled: Boolean) {
         context.settingsDataStore.edit { prefs ->
             prefs[keyLivelyVideo] = enabled
+        }
+    }
+
+    suspend fun setSttMode(mode: SttMode) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[keySttMode] = mode.name
         }
     }
 

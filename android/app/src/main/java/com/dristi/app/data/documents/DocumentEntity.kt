@@ -19,7 +19,7 @@ enum class DocumentSource {
 
 @Entity(
     tableName = "documents",
-    indices = [Index("createdAt")],
+    indices = [Index("createdAt"), Index("conversationId")],
 )
 data class DocumentEntity(
     @PrimaryKey val id: String,
@@ -34,6 +34,7 @@ data class DocumentEntity(
     val extractedJson: String? = null,
     val pageCount: Int? = null,
     val error: String? = null,
+    val conversationId: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 ) {

@@ -15,6 +15,22 @@ enum class VoiceOutputMode {
     ENGLISH_TRANSLITERATED,
 }
 
+enum class SttMode(val wireValue: String) {
+    /** Keeps transcripts strictly in the spoken language's native script. */
+    TRANSCRIBE("transcribe"),
+
+    /** Keeps English words in English script and Indian-language words in native script. */
+    CODEMIX("codemix"),
+    ;
+
+    companion object {
+        fun parse(raw: String?): SttMode = entries.firstOrNull {
+            it.name.equals(raw?.trim(), ignoreCase = true) ||
+                it.wireValue.equals(raw?.trim(), ignoreCase = true)
+        } ?: TRANSCRIBE
+    }
+}
+
 /**
  * Official Sarvam AI voice service constants verified against docs.sarvam.ai.
  */
@@ -22,7 +38,7 @@ object SarvamVoiceConfig {
     // Speech-to-Text (Saaras v4 Realtime WebSocket)
     const val STT_WS_URL = "wss://api.sarvam.ai/speech-to-text-realtime/ws"
     const val STT_MODEL = "saaras:v4"
-    const val STT_MODE = "transcribe" // Keeps transcripts in the user's spoken native language/script
+    const val STT_MODE = "transcribe" // Default: keeps transcripts in the user's spoken native language/script
     const val STT_LANGUAGE_AUTO = "auto"
     const val STT_ENDPOINTING = "vad"
     const val STT_STREAM_TYPE = "fast" // 500 ms window for low-latency live sync (vs 1000 ms balanced)
@@ -193,8 +209,14 @@ object SarvamVoiceConfig {
     fun buildVoiceSystemPrompt(
         outputMode: VoiceOutputMode,
         detectedLanguageCode: String,
+        sttMode: SttMode = SttMode.TRANSCRIBE,
     ): String {
         val spokenLang = detectedLanguageCode.ifBlank { "en-IN" }
+        val codeMixNote = if (sttMode == SttMode.CODEMIX) {
+            "\nThe user may speak code-mixed text (mixing English words with $spokenLang). Preserve English technical terms/names naturally in English while responding in $spokenLang."
+        } else {
+            ""
+        }
         val modeInstruction = when (outputMode) {
             VoiceOutputMode.ENGLISH_TRANSLITERATED ->
                 """
@@ -206,7 +228,7 @@ object SarvamVoiceConfig {
                 """
                 Current display mode: CASE II (Native spoken language for both audio and screen).
                 - "voice_text": MUST be strictly in the user's spoken language ($spokenLang) using its native script, concise and natural for TTS (no markdown).
-                - "display_text": Write the answer in the SAME spoken language ($spokenLang) and script as the user.
+                - "display_text": MUST be written in the spoken language's ($spokenLang) native script — do NOT transliterate into English/Latin letters.
                 - EXCEPTION: Only if the user explicitly asks in their message to show/write the text in English or Roman letters, put English/transliteration in "display_text" while STILL keeping "voice_text" in the user's spoken language ($spokenLang).
                 """.trimIndent()
         }
@@ -214,8 +236,10 @@ object SarvamVoiceConfig {
         return """
             You are Dristi, a real-time multilingual voice assistant.
             The user's detected spoken language code is: $spokenLang.
-            Always match the user's spoken language for voice output (do NOT switch languages unless the user speaks in a different language).
+            Always match the user's spoken language for voice output (do NOT switch languages unless the user speaks in a different language).$codeMixNote
             $modeInstruction
+
+            Context rule: You have the chat text only. For past tool activity, schedules/device items, or documents attached to this chat, call `chat_internals`.
 
             Respond ONLY with a valid raw JSON object (no markdown fences, no commentary outside JSON):
             {"language_code":"$spokenLang","voice_text":"<spoken reply in $spokenLang>","display_text":"<on-screen reply>"}

@@ -76,6 +76,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import com.dristi.app.R
 import com.dristi.app.data.chat.ToolTraceJson
+import com.dristi.app.data.scheduler.DeviceItemEntity
+import com.dristi.app.data.scheduler.DeviceItemKind
 import com.dristi.app.data.scheduler.OfflineTaskEntity
 import com.dristi.app.data.scheduler.ScheduledTaskEntity
 import com.dristi.app.data.scheduler.TaskRunEntity
@@ -120,6 +122,8 @@ fun ScheduledTasksScreen(
     onRunOfflineTaskNow: (String) -> Unit,
     onDeleteOfflineTask: (String) -> Unit,
     onRefreshUpcoming: () -> Unit = {},
+    onDismissDeviceItem: (DeviceItemEntity) -> Unit = {},
+    onOpenClockForItem: (DeviceItemEntity) -> Unit = {},
     onOpenCalendarEvent: (CalendarEventItem) -> Unit = {},
     onClearFormError: () -> Unit,
     onBackClick: () -> Unit,
@@ -244,6 +248,13 @@ fun ScheduledTasksScreen(
                             calendarPermLauncher.launch(Manifest.permission.READ_CALENDAR)
                         },
                         onEventClick = onOpenCalendarEvent,
+                    )
+                }
+                item(key = "on_this_device") {
+                    OnThisDeviceSection(
+                        items = uiState.deviceItems,
+                        onDismissOrDelete = onDismissDeviceItem,
+                        onOpenClock = onOpenClockForItem,
                     )
                 }
                 if (uiState.aiTasks.isEmpty()) {
@@ -1152,6 +1163,92 @@ private fun UpcomingCalendarSection(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnThisDeviceSection(
+    items: List<DeviceItemEntity>,
+    onDismissOrDelete: (DeviceItemEntity) -> Unit,
+    onOpenClock: (DeviceItemEntity) -> Unit,
+) {
+    val fmt = remember { DateTimeFormatter.ofPattern("EEE, MMM d · HH:mm", Locale.US) }
+
+    Surface(
+        shape = RoundedCornerShape(DristiRadii.Card),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.device_items_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            if (items.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.device_items_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                items.forEach { item ->
+                    val kind = item.kindEnum()
+                    val kindLabel = when (kind) {
+                        DeviceItemKind.ALARM -> stringResource(R.string.device_item_kind_alarm)
+                        DeviceItemKind.TIMER -> stringResource(R.string.device_item_kind_timer)
+                        DeviceItemKind.CALENDAR_EVENT -> stringResource(R.string.device_item_kind_calendar)
+                        DeviceItemKind.REMINDER -> stringResource(R.string.device_item_kind_reminder)
+                    }
+                    val timeLabel = item.timeMs?.let { ms ->
+                        LocalDateTime.ofInstant(Instant.ofEpochMilli(ms), ZoneId.systemDefault()).format(fmt)
+                    }
+                    val isClockItem = kind == DeviceItemKind.ALARM || kind == DeviceItemKind.TIMER
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = if (timeLabel != null) "$kindLabel · $timeLabel" else kindLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (isClockItem) {
+                            TextButton(onClick = { onOpenClock(item) }) {
+                                Text(stringResource(R.string.device_item_action_open_clock))
+                            }
+                        }
+                        TextButton(onClick = { onDismissOrDelete(item) }) {
+                            Text(
+                                text = stringResource(
+                                    if (isClockItem) R.string.device_item_action_dismiss
+                                    else R.string.device_item_action_delete,
+                                ),
+                            )
                         }
                     }
                 }

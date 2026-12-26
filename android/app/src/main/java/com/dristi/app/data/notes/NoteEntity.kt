@@ -1,6 +1,7 @@
 package com.dristi.app.data.notes
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.util.Calendar
 
@@ -26,7 +27,10 @@ enum class ReminderState {
     DONE,
 }
 
-@Entity(tableName = "notes")
+@Entity(
+    tableName = "notes",
+    indices = [Index("conversationId")],
+)
 data class NoteEntity(
     @PrimaryKey val id: String,
     val title: String,
@@ -38,6 +42,7 @@ data class NoteEntity(
     val reminderState: String = ReminderState.NONE.name,
     val lastFiredAt: Long? = null,
     val snoozeUntil: Long? = null,
+    val conversationId: String? = null,
 ) {
     fun repeatEnum(): ReminderRepeat = ReminderRepeat.parse(repeat)
 

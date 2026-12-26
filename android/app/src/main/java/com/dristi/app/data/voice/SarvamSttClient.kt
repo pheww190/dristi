@@ -50,6 +50,8 @@ interface SttSession {
 
 fun interface SttSessionFactory {
     fun create(apiKey: String, languageCode: String): SttSession
+    fun create(apiKey: String, languageCode: String, sttMode: String): SttSession =
+        create(apiKey, languageCode)
 }
 
 /**
@@ -62,11 +64,15 @@ class SarvamSttClient(
     private val okHttpClient: OkHttpClient = defaultOkHttpClient(),
 ) : SttSessionFactory {
 
-    override fun create(apiKey: String, languageCode: String): SttSession {
+    override fun create(apiKey: String, languageCode: String): SttSession =
+        create(apiKey, languageCode, SarvamVoiceConfig.STT_MODE)
+
+    override fun create(apiKey: String, languageCode: String, sttMode: String): SttSession {
         return OkHttpSttSession(
             client = okHttpClient,
             apiKey = apiKey,
             languageCode = languageCode,
+            sttMode = sttMode.ifBlank { SarvamVoiceConfig.STT_MODE },
         )
     }
 
@@ -74,6 +80,7 @@ class SarvamSttClient(
         private val client: OkHttpClient,
         apiKey: String,
         languageCode: String,
+        sttMode: String,
     ) : SttSession {
         private val eventChannel = Channel<SttEvent>(Channel.BUFFERED)
         private val openDeferred = CompletableDeferred<AppError?>()
@@ -90,7 +97,7 @@ class SarvamSttClient(
 
         init {
             val sttLang = SarvamVoiceConfig.toSttLanguageCode(languageCode)
-            val url = buildSttWebSocketUrl(languageCode)
+            val url = buildSttWebSocketUrl(languageCode, sttMode)
 
             val request = Request.Builder()
                 .url(url)
@@ -99,7 +106,7 @@ class SarvamSttClient(
 
             Log.d(
                 TAG,
-                "Opening STT WebSocket (model=${SarvamVoiceConfig.STT_MODEL}, mode=${SarvamVoiceConfig.STT_MODE}, stream_type=${SarvamVoiceConfig.STT_STREAM_TYPE}, lang=$sttLang)",
+                "Opening STT WebSocket (model=${SarvamVoiceConfig.STT_MODEL}, mode=$sttMode, stream_type=${SarvamVoiceConfig.STT_STREAM_TYPE}, lang=$sttLang)",
             )
             webSocket = client.newWebSocket(
                 request,
@@ -218,14 +225,18 @@ class SarvamSttClient(
             )
         }
 
-        internal fun buildSttWebSocketUrl(languageCode: String): String {
+        internal fun buildSttWebSocketUrl(
+            languageCode: String,
+            sttMode: String = SarvamVoiceConfig.STT_MODE,
+        ): String {
             val sttLang = SarvamVoiceConfig.toSttLanguageCode(languageCode)
+            val resolvedMode = sttMode.trim().ifBlank { SarvamVoiceConfig.STT_MODE }
             return SarvamVoiceConfig.STT_WS_URL
                 .replaceFirst("wss://", "https://")
                 .toHttpUrl()
                 .newBuilder()
                 .addQueryParameter("model", SarvamVoiceConfig.STT_MODEL)
-                .addQueryParameter("mode", SarvamVoiceConfig.STT_MODE)
+                .addQueryParameter("mode", resolvedMode)
                 .addQueryParameter("language_code", sttLang)
                 .addQueryParameter("endpointing", SarvamVoiceConfig.STT_ENDPOINTING)
                 .addQueryParameter("stream_type", SarvamVoiceConfig.STT_STREAM_TYPE)

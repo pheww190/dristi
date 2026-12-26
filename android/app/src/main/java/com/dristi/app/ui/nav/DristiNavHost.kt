@@ -19,16 +19,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import android.net.Uri
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.dristi.app.DristiApp
 import com.dristi.app.domain.scheduler.TaskType
 import com.dristi.app.ui.chat.ChatScreen
 import com.dristi.app.ui.chat.ChatViewModel
-import com.dristi.app.ui.documents.DocumentsScreen
-import com.dristi.app.ui.documents.DocumentsViewModel
 import com.dristi.app.ui.lively.LivelyScreen
 import com.dristi.app.ui.lively.LivelySettingsScreen
 import com.dristi.app.ui.lively.LivelySettingsViewModel
@@ -48,9 +49,14 @@ sealed class DristiRoute(val route: String) {
     data object Chat : DristiRoute("chat")
     data object Permissions : DristiRoute("permissions")
     data object ScheduledTasks : DristiRoute("scheduled_tasks")
-    data object Lively : DristiRoute("lively")
+    data object Lively : DristiRoute("lively?conversationId={conversationId}") {
+        const val BASE_ROUTE = "lively"
+        const val ARG_CONVERSATION_ID = "conversationId"
+        fun createRoute(conversationId: String? = null): String =
+            if (conversationId.isNullOrBlank()) BASE_ROUTE
+            else "$BASE_ROUTE?$ARG_CONVERSATION_ID=${Uri.encode(conversationId)}"
+    }
     data object LivelySettings : DristiRoute("lively_settings")
-    data object Documents : DristiRoute("documents")
     data object Notes : DristiRoute("notes")
     data object Settings : DristiRoute("settings")
 }
@@ -93,7 +99,6 @@ fun DristiNavHost(
     val context = LocalContext.current
     val container = (context.applicationContext as DristiApp).container
 
-    var pendingAttachDocId by remember { mutableStateOf<String?>(null) }
     var pendingOpenTask by remember { mutableStateOf<Pair<String, TaskType>?>(null) }
     var pendingOpenNoteId by remember { mutableStateOf<String?>(null) }
 
@@ -154,13 +159,10 @@ fun DristiNavHost(
                     chatService = container.chatService,
                     documentRepository = container.documentRepository,
                     documentPreprocessor = container.documentPreprocessor,
+                    taskRepository = container.taskRepository,
+                    noteRepository = container.noteRepository,
                 ),
             )
-            LaunchedEffect(pendingAttachDocId) {
-                val docId = pendingAttachDocId ?: return@LaunchedEffect
-                viewModel.attachDocumentById(docId)
-                pendingAttachDocId = null
-            }
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val apiKeyProvider: suspend () -> String = remember(container) {
                 { container.settingsRepository.apiKey.first() }
@@ -180,11 +182,15 @@ fun DristiNavHost(
                 onDeleteConversation = viewModel::deleteConversation,
                 onOpenPermissions = { navController.safeNavigate(DristiRoute.Permissions.route) },
                 onOpenScheduledTasks = { navController.safeNavigate(DristiRoute.ScheduledTasks.route) },
-                onOpenLively = { navController.safeNavigate(DristiRoute.Lively.route) },
-                onOpenDocuments = { navController.safeNavigate(DristiRoute.Documents.route) },
+                onOpenLively = { navController.safeNavigate(DristiRoute.Lively.createRoute(null)) },
+                onContinueInLively = { id ->
+                    navController.safeNavigate(DristiRoute.Lively.createRoute(id))
+                },
                 onOpenNotes = { navController.safeNavigate(DristiRoute.Notes.route) },
                 onOpenSettings = { navController.safeNavigate(DristiRoute.Settings.route) },
                 onAttachDocumentUri = viewModel::attachDocumentFromUri,
+                onAttachDocumentById = viewModel::attachDocumentById,
+                onDeleteChatDocument = viewModel::deleteChatDocument,
                 onClearAttachedDocument = viewModel::clearAttachedDocument,
                 onSelectSttEngine = viewModel::selectSttEngine,
                 onSetDictating = viewModel::setDictating,
@@ -220,6 +226,8 @@ fun DristiNavHost(
                     toolPermissionStore = container.toolPermissionStore,
                     calendarHelper = container.calendarHelper,
                     permissionChecker = container.permissionChecker,
+                    noteRepository = container.noteRepository,
+                    reminderScheduler = container.reminderScheduler,
                 ),
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -238,6 +246,8 @@ fun DristiNavHost(
                 onRunOfflineTaskNow = viewModel::runOfflineTaskNow,
                 onDeleteOfflineTask = viewModel::deleteOfflineTask,
                 onRefreshUpcoming = viewModel::refreshUpcomingEvents,
+                onDismissDeviceItem = { item -> viewModel.dismissOrDeleteDeviceItem(context, item) },
+                onOpenClockForItem = { item -> viewModel.openClockForItem(context, item) },
                 onOpenCalendarEvent = { event ->
                     val intent = viewModel.buildOpenEventIntent(event)
                     if (intent != null && intent.resolveActivity(context.packageManager) != null) {
@@ -261,6 +271,7 @@ fun DristiNavHost(
                 factory = NotesViewModel.Factory(
                     noteRepository = container.noteRepository,
                     reminderScheduler = container.reminderScheduler,
+                    taskRepository = container.taskRepository,
                 ),
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -277,36 +288,25 @@ fun DristiNavHost(
             )
         }
 
-        composable(DristiRoute.Documents.route) {
-            val viewModel: DocumentsViewModel = viewModel(
-                factory = DocumentsViewModel.Factory(
-                    documentRepository = container.documentRepository,
-                    documentPreprocessor = container.documentPreprocessor,
-                ),
-            )
-            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            DocumentsScreen(
-                uiState = uiState,
-                onUploadDocument = viewModel::uploadDocument,
-                onRetryDocument = viewModel::retryDocument,
-                onDeleteDocument = viewModel::deleteDocument,
-                onExtractFields = viewModel::extractFields,
-                onAskAboutDocument = { docId ->
-                    pendingAttachDocId = docId
-                    navController.safePopToChat()
+        composable(
+            route = DristiRoute.Lively.route,
+            arguments = listOf(
+                navArgument(DristiRoute.Lively.ARG_CONVERSATION_ID) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
                 },
-                onClearError = viewModel::clearError,
-                onBackClick = { navController.safePopBackStack() },
-            )
-        }
-
-        composable(DristiRoute.Lively.route) {
+            ),
+        ) { backStackEntry ->
+            val conversationId = backStackEntry.arguments?.getString(DristiRoute.Lively.ARG_CONVERSATION_ID)
             val viewModel: LivelyViewModel = viewModel(
                 factory = LivelyViewModel.Factory(
                     context = context,
                     chatRepository = container.chatRepository,
                     settingsRepository = container.settingsRepository,
                     voiceSessionManager = container.voiceSessionManager,
+                    localPreviewPlayer = container.localVoicePreviewPlayer,
+                    initialConversationId = conversationId,
                 ),
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -316,6 +316,9 @@ fun DristiNavHost(
                 onStopSession = viewModel::stopSession,
                 onToggleLiveText = viewModel::toggleLiveText,
                 onSetVideoEnabled = viewModel::setVideoEnabled,
+                onSelectSpeaker = viewModel::selectSpeaker,
+                onPreviewSpeaker = viewModel::previewSpeaker,
+                onStopPreview = viewModel::stopPreview,
                 onMicPermissionDenied = viewModel::onMicPermissionDenied,
                 onDismissMicPermissionBanner = viewModel::dismissMicPermissionBanner,
                 onCameraPermissionDenied = viewModel::onCameraPermissionDenied,
@@ -343,6 +346,7 @@ fun DristiNavHost(
                 onStopPreview = viewModel::stopPreview,
                 onToggleAutoDetectLanguage = viewModel::setAutoDetectLanguage,
                 onSelectOutputMode = viewModel::selectOutputMode,
+                onSelectSttMode = viewModel::selectSttMode,
                 onTtsPaceChange = viewModel::onTtsPaceChange,
                 onTtsPitchChange = viewModel::onTtsPitchChange,
                 onTtsLoudnessChange = viewModel::onTtsLoudnessChange,

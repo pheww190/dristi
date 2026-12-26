@@ -15,6 +15,12 @@ interface DocumentDao {
     @Query("SELECT * FROM documents ORDER BY createdAt DESC")
     suspend fun getAll(): List<DocumentEntity>
 
+    @Query("SELECT * FROM documents WHERE conversationId = :conversationId ORDER BY createdAt DESC")
+    fun observeByConversation(conversationId: String): Flow<List<DocumentEntity>>
+
+    @Query("SELECT * FROM documents WHERE conversationId = :conversationId ORDER BY createdAt DESC")
+    suspend fun getByConversation(conversationId: String): List<DocumentEntity>
+
     @Query("SELECT * FROM documents WHERE id = :id LIMIT 1")
     fun observeById(id: String): Flow<DocumentEntity?>
 
