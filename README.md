@@ -22,6 +22,14 @@ You give it a key. It gives you a phone that listens and acts.
 |---|---|
 | ![Chat tools](docs/screenshots/chat-tools.png) | ![Permissions](docs/screenshots/permissions.png) |
 
+| Lively — listening (Kannada) | Lively — speaking (Kannada) |
+|---|---|
+| ![Lively listening](docs/screenshots/lively-kannada-listening.jpg) | ![Lively capabilities](docs/screenshots/lively-kannada-capabilities.jpg) |
+
+| Lively — speaking (Telugu) | Lively — alarm set by voice (Telugu) |
+|---|---|
+| ![Lively Telugu](docs/screenshots/lively-telugu-speaking.jpg) | ![Lively alarm](docs/screenshots/lively-alarm-toast.jpg) |
+
 ## Website
 
 Live at [anandk2662.github.io/dristi](https://anandk2662.github.io/dristi/).
