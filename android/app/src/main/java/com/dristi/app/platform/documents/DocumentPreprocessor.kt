@@ -118,6 +118,7 @@ class DocumentPreprocessor(
         mimeType.contains("pdf", ignoreCase = true) -> "pdf"
         mimeType.contains("tiff", ignoreCase = true) -> "tiff"
         mimeType.contains("word", ignoreCase = true) -> "docx"
+        mimeType.startsWith("text/", ignoreCase = true) -> "txt"
         displayName.contains('.') -> displayName.substringAfterLast('.').lowercase().take(6)
         else -> "bin"
     }

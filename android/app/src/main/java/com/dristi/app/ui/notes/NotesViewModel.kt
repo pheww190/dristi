@@ -53,27 +53,35 @@ class NotesViewModel(
             return
         }
         viewModelScope.launch {
-            val saved: NoteEntity? = if (id == null) {
-                noteRepository.createNote(
+            if (id == null) {
+                val created = noteRepository.createNote(
                     title = trimmedTitle,
                     body = body,
                     remindAt = remindAt,
                     repeat = repeat,
                 )
-            } else {
-                noteRepository.updateNote(id = id, title = trimmedTitle, body = body)
-                if (remindAt != null && remindAt > 0L) {
-                    noteRepository.setReminder(id = id, remindAt = remindAt, repeat = repeat)
-                } else {
-                    reminderScheduler.cancel(id)
-                    noteRepository.clearReminder(id)
+                if (created.remindAt != null && created.remindAt > 0L) {
+                    reminderScheduler.schedule(created)
                 }
-            }
-            if (saved != null) {
-                if (saved.remindAt != null && saved.remindAt > 0L) {
-                    reminderScheduler.schedule(saved)
-                } else {
-                    reminderScheduler.cancel(saved.id)
+            } else {
+                val existing = noteRepository.getById(id)
+                noteRepository.updateNote(id = id, title = trimmedTitle, body = body)
+                val normalizedNewRemind = remindAt?.takeIf { it > 0L }
+                val reminderChanged = existing == null ||
+                    existing.remindAt != normalizedNewRemind ||
+                    existing.repeatEnum() != repeat
+                if (reminderChanged) {
+                    if (normalizedNewRemind != null) {
+                        val updated = noteRepository.setReminder(
+                            id = id,
+                            remindAt = normalizedNewRemind,
+                            repeat = repeat,
+                        )
+                        if (updated != null) reminderScheduler.schedule(updated)
+                    } else {
+                        reminderScheduler.cancel(id)
+                        noteRepository.clearReminder(id)
+                    }
                 }
             }
             _uiState.update { it.copy(formError = null) }

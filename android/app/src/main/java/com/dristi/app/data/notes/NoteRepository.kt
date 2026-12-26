@@ -66,6 +66,7 @@ class NoteRepository(private val dao: NoteDao) {
             remindAt = remindAt,
             repeat = repeat.name,
             reminderState = ReminderState.PENDING.name,
+            snoozeUntil = null,
             updatedAt = System.currentTimeMillis(),
         )
         dao.update(updated)
@@ -78,6 +79,7 @@ class NoteRepository(private val dao: NoteDao) {
             remindAt = null,
             repeat = ReminderRepeat.NONE.name,
             reminderState = ReminderState.NONE.name,
+            snoozeUntil = null,
             updatedAt = System.currentTimeMillis(),
         )
         dao.update(updated)
@@ -86,9 +88,9 @@ class NoteRepository(private val dao: NoteDao) {
 
     suspend fun snoozeReminder(id: String, minutes: Int): NoteEntity? {
         val existing = dao.getById(id) ?: return null
-        val nextAt = System.currentTimeMillis() + minutes.coerceAtLeast(1) * 60_000L
+        val snoozeAt = System.currentTimeMillis() + minutes.coerceAtLeast(1) * 60_000L
         val updated = existing.copy(
-            remindAt = nextAt,
+            snoozeUntil = snoozeAt,
             reminderState = ReminderState.SNOOZED.name,
             updatedAt = System.currentTimeMillis(),
         )
@@ -100,6 +102,7 @@ class NoteRepository(private val dao: NoteDao) {
         val existing = dao.getById(id) ?: return null
         val updated = existing.copy(
             reminderState = ReminderState.DONE.name,
+            snoozeUntil = null,
             updatedAt = System.currentTimeMillis(),
         )
         dao.update(updated)
@@ -109,13 +112,25 @@ class NoteRepository(private val dao: NoteDao) {
     suspend fun markFiredAndAdvance(id: String, firedAtMs: Long = System.currentTimeMillis()): NoteEntity? {
         val existing = dao.getById(id) ?: return null
         val repeat = existing.repeatEnum()
-        val nextAt = existing.remindAt?.let {
-            ReminderTimeCalculator.nextOccurrence(it, repeat, firedAtMs)
+        // If this fire was a snoozed alert on a repeating reminder, keep its original recurring
+        // slot in `remindAt` without drifting the schedule forward by the snooze offset.
+        val wasSnoozed = existing.reminderStateEnum() == ReminderState.SNOOZED
+        val nextAt = if (wasSnoozed && repeat != ReminderRepeat.NONE && existing.remindAt != null) {
+            if (existing.remindAt > firedAtMs) {
+                existing.remindAt
+            } else {
+                ReminderTimeCalculator.nextOccurrence(existing.remindAt, repeat, firedAtMs)
+            }
+        } else {
+            existing.remindAt?.let {
+                ReminderTimeCalculator.nextOccurrence(it, repeat, firedAtMs)
+            }
         }
         val updated = if (nextAt != null) {
             existing.copy(
                 remindAt = nextAt,
                 reminderState = ReminderState.PENDING.name,
+                snoozeUntil = null,
                 lastFiredAt = firedAtMs,
                 updatedAt = firedAtMs,
             )
@@ -123,6 +138,7 @@ class NoteRepository(private val dao: NoteDao) {
             existing.copy(
                 lastFiredAt = firedAtMs,
                 reminderState = ReminderState.DONE.name,
+                snoozeUntil = null,
                 updatedAt = firedAtMs,
             )
         }

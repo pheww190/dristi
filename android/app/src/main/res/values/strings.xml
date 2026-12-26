@@ -48,6 +48,18 @@
     <string name="chat_hours_ago">%1$dh ago</string>
     <string name="chat_days_ago">%1$dd ago</string>
 
+    <!-- Chat attachment drawer -->
+    <string name="attach_sheet_title">Add to chat</string>
+    <string name="attach_photos_title">Photos</string>
+    <string name="attach_photos_subtitle">Pick from gallery</string>
+    <string name="attach_camera_title">Camera</string>
+    <string name="attach_camera_subtitle">Take a photo</string>
+    <string name="attach_files_title">Files</string>
+    <string name="attach_files_subtitle">PDF, image, or text file</string>
+    <string name="attach_documents_title">Documents</string>
+    <string name="attach_documents_subtitle">Open saved library</string>
+    <string name="attach_camera_permission_denied">Camera permission is required to take a photo.</string>
+
     <!-- History drawer -->
     <string name="drawer_org_name">Dristi</string>
     <string name="history_new_chat">New Chat</string>
@@ -239,7 +251,6 @@
     <string name="settings_language_label">Assistant language</string>
     <string name="settings_saved">Saved</string>
     <string name="settings_cleared">API key cleared</string>
-    <string name="settings_copied">API key copied</string>
     <string name="settings_nothing_to_copy">No API key to copy</string>
     <string name="settings_clipboard_label" translatable="false">API key</string>
 
@@ -258,10 +269,6 @@
 
     <!-- Tool & thinking trace -->
     <string name="trace_thought_only">Thought</string>
-    <string name="trace_tools_one">1 tool used</string>
-    <string name="trace_tools_many">%1$d tools used</string>
-    <string name="trace_thought_and_tools_one">Thought · 1 tool used</string>
-    <string name="trace_thought_and_tools_many">Thought · %1$d tools used</string>
     <string name="trace_running_tool">Running %1$s…</string>
     <string name="trace_thinking_label">Reasoning</string>
     <string name="trace_tools_label">Tool calls</string>
@@ -454,7 +461,6 @@
     <string name="trace_truncated_suffix">\n… (truncated)</string>
 
     <!-- Phase C: Notes & Reminders -->
-    <string name="drawer_notes">Notes</string>
     <string name="notes_title">Notes</string>
     <string name="notes_empty_title">No notes yet</string>
     <string name="notes_empty_subtitle">Tap + to create a note or set a timed reminder.</string>
@@ -463,7 +469,6 @@
     <string name="notes_field_title">Title</string>
     <string name="notes_field_body">Note</string>
     <string name="notes_reminder_label">Reminder</string>
-    <string name="notes_reminder_none">No reminder</string>
     <string name="notes_reminder_set">Set reminder</string>
     <string name="notes_reminder_clear">Clear</string>
     <string name="notes_repeat_label">Repeat</string>

@@ -4,7 +4,11 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -42,14 +46,17 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -99,6 +106,7 @@ import com.dristi.app.ui.theme.LocalIsDarkTheme
 import com.dristi.app.ui.theme.dristiLogoRes
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
     uiState: ChatUiState,
@@ -169,11 +177,63 @@ fun ChatScreen(
         }
     }
 
+    var showAttachSheet by remember { mutableStateOf(false) }
+    var pendingCameraPath by rememberSaveable { mutableStateOf<String?>(null) }
+
     val attachDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
             onAttachDocumentUri(uri)
+        }
+    }
+
+    val pickPhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            onAttachDocumentUri(uri)
+        }
+    }
+
+    val takePhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture(),
+    ) { saved ->
+        val path = pendingCameraPath
+        pendingCameraPath = null
+        val file = path?.let { File(it) }
+        if (saved && file != null && file.exists()) {
+            onAttachDocumentUri(Uri.fromFile(file))
+        } else {
+            file?.delete()
+        }
+    }
+
+    val launchCamera: () -> Unit = {
+        try {
+            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+            val photoFile = File(dir, "capture_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                photoFile,
+            )
+            pendingCameraPath = photoFile.absolutePath
+            takePhotoLauncher.launch(uri)
+        } catch (e: Exception) {
+            pendingCameraPath = null
+            onDictationError(e.message ?: "Unable to open camera")
+        }
+    }
+
+    val cameraPermissionDeniedMsg = stringResource(R.string.attach_camera_permission_denied)
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            launchCamera()
+        } else {
+            onDictationError(cameraPermissionDeniedMsg)
         }
     }
 
@@ -407,9 +467,7 @@ fun ChatScreen(
                         isDictating = uiState.isDictating,
                         selectedEngine = uiState.sttEngine,
                         onValueChange = onInputChange,
-                        onAttachClick = {
-                            attachDocumentLauncher.launch(arrayOf("application/pdf", "image/*", "image/tiff"))
-                        },
+                        onAttachClick = { showAttachSheet = true },
                         onMicClick = handleMicClick,
                         onSelectSttEngine = onSelectSttEngine,
                         onSendClick = onSendClick,
@@ -496,6 +554,46 @@ fun ChatScreen(
         }
     }
 
+    if (showAttachSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showAttachSheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            AttachDrawerSheetContent(
+                onPickPhotos = {
+                    showAttachSheet = false
+                    pickPhotoLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                    )
+                },
+                onTakePhoto = {
+                    showAttachSheet = false
+                    val granted = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.CAMERA,
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (granted) {
+                        launchCamera()
+                    } else {
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    }
+                },
+                onPickFiles = {
+                    showAttachSheet = false
+                    attachDocumentLauncher.launch(
+                        arrayOf("application/pdf", "image/*", "image/tiff", "text/plain"),
+                    )
+                },
+                onOpenDocuments = {
+                    showAttachSheet = false
+                    onOpenDocuments()
+                },
+            )
+        }
+    }
+
     pendingConfirmation?.let { req ->
         ConfirmDialog(
             title = req.title,
@@ -505,6 +603,122 @@ fun ChatScreen(
             onConfirm = { confirmationCoordinator?.respond(req.id, true) },
             onDismiss = { confirmationCoordinator?.respond(req.id, false) },
         )
+    }
+}
+
+@Composable
+private fun AttachDrawerSheetContent(
+    onPickPhotos: () -> Unit,
+    onTakePhoto: () -> Unit,
+    onPickFiles: () -> Unit,
+    onOpenDocuments: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.attach_sheet_title),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AttachOptionTile(
+                iconRes = R.drawable.ic_photo,
+                title = stringResource(R.string.attach_photos_title),
+                subtitle = stringResource(R.string.attach_photos_subtitle),
+                onClick = onPickPhotos,
+                modifier = Modifier.weight(1f),
+            )
+            AttachOptionTile(
+                iconRes = R.drawable.ic_camera,
+                title = stringResource(R.string.attach_camera_title),
+                subtitle = stringResource(R.string.attach_camera_subtitle),
+                onClick = onTakePhoto,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AttachOptionTile(
+                iconRes = R.drawable.ic_folder,
+                title = stringResource(R.string.attach_files_title),
+                subtitle = stringResource(R.string.attach_files_subtitle),
+                onClick = onPickFiles,
+                modifier = Modifier.weight(1f),
+            )
+            AttachOptionTile(
+                iconRes = R.drawable.ic_description,
+                title = stringResource(R.string.attach_documents_title),
+                subtitle = stringResource(R.string.attach_documents_subtitle),
+                onClick = onOpenDocuments,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AttachOptionTile(
+    iconRes: Int,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

@@ -48,7 +48,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val note = app.container.noteRepository.getById(noteId) ?: return
         postReminderNotification(context, note)
         val updated = app.container.noteRepository.markFiredAndAdvance(noteId)
-        if (updated != null && updated.remindAt != null && updated.repeat != "NONE") {
+        if (updated != null && updated.nextTriggerAt() != null && updated.repeat != "NONE") {
             app.container.reminderScheduler.schedule(updated)
         }
     }
@@ -77,6 +77,7 @@ class ReminderReceiver : BroadcastReceiver() {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
+            Log.w(TAG, "POST_NOTIFICATIONS not granted; skipped notification for reminder ${note.id}")
             return
         }
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -122,7 +123,7 @@ class ReminderReceiver : BroadcastReceiver() {
 
         val bodyText = note.body.trim().take(200)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_schedule)
             .setContentTitle(note.title.ifBlank { context.getString(R.string.reminder_channel_name) })
             .setContentText(bodyText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))

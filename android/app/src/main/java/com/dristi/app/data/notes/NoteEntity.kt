@@ -37,11 +37,20 @@ data class NoteEntity(
     val repeat: String = ReminderRepeat.NONE.name,
     val reminderState: String = ReminderState.NONE.name,
     val lastFiredAt: Long? = null,
+    val snoozeUntil: Long? = null,
 ) {
     fun repeatEnum(): ReminderRepeat = ReminderRepeat.parse(repeat)
 
     fun reminderStateEnum(): ReminderState =
         runCatching { ReminderState.valueOf(reminderState) }.getOrDefault(ReminderState.NONE)
+
+    /** Effective next alarm trigger timestamp, honoring active snooze without losing the recurring slot. */
+    fun nextTriggerAt(): Long? =
+        if (reminderStateEnum() == ReminderState.SNOOZED && snoozeUntil != null && snoozeUntil > 0L) {
+            snoozeUntil
+        } else {
+            remindAt
+        }
 }
 
 object ReminderTimeCalculator {

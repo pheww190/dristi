@@ -145,12 +145,10 @@ fun ToolTraceDropdown(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                     if (hasReasoning) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = stringResource(R.string.trace_thinking_label),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        CollapsibleTraceSection(
+                            label = stringResource(R.string.trace_thinking_label),
+                            initiallyExpanded = true,
+                        ) {
                             Text(
                                 text = reasoning.orEmpty(),
                                 style = MaterialTheme.typography.bodySmall.copy(
@@ -162,14 +160,17 @@ fun ToolTraceDropdown(
                     }
 
                     if (hasTools) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = stringResource(R.string.trace_tools_label),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            toolCalls.forEach { call ->
-                                ToolCallEntry(record = call)
+                        CollapsibleTraceSection(
+                            label = stringResource(R.string.trace_tools_label),
+                            initiallyExpanded = true,
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                toolCalls.forEachIndexed { index, call ->
+                                    ToolCallEntry(
+                                        record = call,
+                                        initiallyExpanded = toolCalls.size == 1 || index == toolCalls.lastIndex,
+                                    )
+                                }
                             }
                         }
                     }
@@ -180,7 +181,57 @@ fun ToolTraceDropdown(
 }
 
 @Composable
-private fun ToolCallEntry(record: ToolCallRecord) {
+private fun CollapsibleTraceSection(
+    label: String,
+    initiallyExpanded: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    var sectionExpanded by remember(initiallyExpanded) { mutableStateOf(initiallyExpanded) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (sectionExpanded) 180f else 0f,
+        label = "section_chevron_$label",
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button) { sectionExpanded = !sectionExpanded }
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_down),
+                contentDescription = stringResource(
+                    if (sectionExpanded) R.string.cd_collapse_section else R.string.cd_expand_section,
+                ),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(16.dp)
+                    .rotate(chevronRotation),
+            )
+        }
+        AnimatedVisibility(visible = sectionExpanded) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ToolCallEntry(
+    record: ToolCallRecord,
+    initiallyExpanded: Boolean = true,
+) {
+    var itemExpanded by remember(record.id, initiallyExpanded) { mutableStateOf(initiallyExpanded) }
+    val itemChevron by animateFloatAsState(
+        targetValue = if (itemExpanded) 180f else 0f,
+        label = "tool_chevron_${record.id}",
+    )
     val (statusRes, statusContainer, statusContent) = when (record.status) {
         ToolCallStatus.RUNNING -> Triple(
             R.string.trace_status_running,
@@ -224,7 +275,9 @@ private fun ToolCallEntry(record: ToolCallRecord) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button) { itemExpanded = !itemExpanded },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -257,45 +310,60 @@ private fun ToolCallEntry(record: ToolCallRecord) {
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringResource(R.string.trace_arguments_label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = formattedArgs,
-                    style = monoStyle,
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_down),
+                    contentDescription = stringResource(
+                        if (itemExpanded) R.string.cd_collapse_section else R.string.cd_expand_section,
+                    ),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .rotate(itemChevron),
                 )
             }
 
-            if (record.resultText.isNotBlank()) {
-                val truncated = record.resultText.length > MAX_TRACE_RESULT_CHARS
-                val displayResult = if (truncated) {
-                    record.resultText.take(MAX_TRACE_RESULT_CHARS) + stringResource(R.string.trace_truncated_suffix)
-                } else {
-                    record.resultText
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = stringResource(R.string.trace_result_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = displayResult,
-                        style = monoStyle.copy(
-                            color = if (record.status == ToolCallStatus.SUCCESS || record.status == ToolCallStatus.RUNNING) {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
-                            } else {
-                                MaterialTheme.colorScheme.error
-                            },
-                        ),
-                    )
+            AnimatedVisibility(visible = itemExpanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(R.string.trace_arguments_label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = formattedArgs,
+                            style = monoStyle,
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        )
+                    }
+
+                    if (record.resultText.isNotBlank()) {
+                        val truncated = record.resultText.length > MAX_TRACE_RESULT_CHARS
+                        val displayResult = if (truncated) {
+                            record.resultText.take(MAX_TRACE_RESULT_CHARS) + stringResource(R.string.trace_truncated_suffix)
+                        } else {
+                            record.resultText
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = stringResource(R.string.trace_result_label),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = displayResult,
+                                style = monoStyle.copy(
+                                    color = if (record.status == ToolCallStatus.SUCCESS || record.status == ToolCallStatus.RUNNING) {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+                                    } else {
+                                        MaterialTheme.colorScheme.error
+                                    },
+                                ),
+                            )
+                        }
+                    }
                 }
             }
         }
