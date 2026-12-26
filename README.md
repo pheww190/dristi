@@ -22,14 +22,6 @@ You give it a key. It gives you a phone that listens and acts.
 |---|---|
 | ![Chat tools](docs/screenshots/chat-tools.png) | ![Permissions](docs/screenshots/permissions.png) |
 
-| Lively — live voice | Lively — audio + video |
-|---|---|
-| ![Lively voice](docs/screenshots/lively-1.png) | ![Lively video](docs/screenshots/lively-2.png) |
-
-| Lively — live text | Settings → Lively |
-|---|---|
-| ![Lively text](docs/screenshots/lively-3.png) | ![Lively settings](docs/screenshots/lively-4.png) |
-
 ## Website
 
 Live at [anandk2662.github.io/dristi](https://anandk2662.github.io/dristi/).
