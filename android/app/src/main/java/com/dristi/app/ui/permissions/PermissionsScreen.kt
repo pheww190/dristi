@@ -134,8 +134,8 @@ fun PermissionsScreen(
     val query = searchQuery.trim()
     val searchPlaceholder = stringResource(R.string.permissions_search_placeholder)
 
-    // Tool-permission toggles surfaced in UI today: Notifications only (grouped inside Tool permissions).
-    val surfacedToolCategories = remember { setOf(PermissionCategory.NOTIFICATIONS) }
+    // Surface all tool-permission categories (Notifications, Clock, System, Contacts, Notes, Calendar).
+    val surfacedToolCategories = remember { PermissionCategory.entries.toSet() }
 
     val allAndroidSpecs = ToolPermissions.androidPermissions
     val allSurfacedTools = remember(surfacedToolCategories) {

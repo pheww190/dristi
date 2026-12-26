@@ -201,7 +201,13 @@ class ToolRegistryTest {
     fun defaultToolPermissionStatesMatchPolicy() {
         val defaults = ToolPermissions.defaultEnabledIds()
         assertEquals(
-            setOf(ToolPermissions.CLOCK_ALARMS, ToolPermissions.CLOCK_TIMERS),
+            setOf(
+                ToolPermissions.CLOCK_ALARMS,
+                ToolPermissions.CLOCK_TIMERS,
+                ToolPermissions.SYSTEM_DND,
+                ToolPermissions.CALL_LOG_READ,
+                ToolPermissions.SMS_READ,
+            ),
             defaults,
         )
         assertNotNull(ToolPermissions.find(ToolPermissions.NOTIFICATIONS_SEND))

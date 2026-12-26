@@ -4,4 +4,5 @@ enum class SpecialAccess {
     NONE,
     NOTIFICATION_LISTENER,
     DND,
+    WRITE_SETTINGS,
 }

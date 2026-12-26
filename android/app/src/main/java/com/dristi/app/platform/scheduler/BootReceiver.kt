@@ -1,5 +1,6 @@
 package com.dristi.app.platform.scheduler
 
+import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -10,12 +11,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * Reschedules all enabled AI and Offline tasks after device reboot, catching up
- * missed runs overdue by less than 24 hours once.
+ * Reschedules all enabled AI/Offline tasks and pending note reminders after device reboot
+ * or exact-alarm permission changes.
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        val action = intent.action
+        if (action != Intent.ACTION_BOOT_COMPLETED &&
+            action != AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
+        ) {
+            return
+        }
         val pendingResult = goAsync()
         val app = context.applicationContext as? DristiApp
         if (app == null) {
@@ -24,10 +30,15 @@ class BootReceiver : BroadcastReceiver() {
         }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                Log.d(TAG, "BOOT_COMPLETED received — rescheduling enabled tasks")
-                app.container.taskScheduler.rescheduleAllEnabled()
+                if (action == Intent.ACTION_BOOT_COMPLETED) {
+                    Log.d(TAG, "BOOT_COMPLETED received — rescheduling enabled tasks and reminders")
+                    app.container.taskScheduler.rescheduleAllEnabled()
+                } else {
+                    Log.d(TAG, "Exact alarm state changed — rescheduling reminders")
+                }
+                app.container.reminderScheduler.rescheduleAllPending()
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to reschedule tasks on boot: ${e.message}", e)
+                Log.e(TAG, "Failed to reschedule on $action: ${e.message}", e)
             } finally {
                 pendingResult.finish()
             }

@@ -117,6 +117,7 @@ fun ChatScreen(
     onOpenScheduledTasks: () -> Unit,
     onOpenLively: () -> Unit,
     onOpenDocuments: () -> Unit = {},
+    onOpenNotes: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onAttachDocumentUri: (Uri) -> Unit = {},
     onClearAttachedDocument: () -> Unit = {},
@@ -223,6 +224,23 @@ fun ChatScreen(
         }
     }
 
+    var drawerBusy by remember { mutableStateOf(false) }
+
+    fun closeDrawerAndRun(action: (() -> Unit)? = null) {
+        if (drawerBusy) return
+        drawerBusy = true
+        scope.launch {
+            try {
+                if (!drawerState.isClosed) {
+                    drawerState.close()
+                }
+                action?.invoke()
+            } finally {
+                drawerBusy = false
+            }
+        }
+    }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -230,44 +248,30 @@ fun ChatScreen(
                 conversations = uiState.conversations,
                 activeConversationId = uiState.conversationId,
                 onNewChat = {
-                    onNewChatClick()
-                    scope.launch { drawerState.close() }
+                    closeDrawerAndRun { onNewChatClick() }
                 },
                 onSelectConversation = { id ->
-                    onSelectConversation(id)
-                    scope.launch { drawerState.close() }
+                    closeDrawerAndRun { onSelectConversation(id) }
                 },
                 onRenameConversation = onRenameConversation,
                 onDeleteConversation = onDeleteConversation,
                 onOpenPermissions = {
-                    scope.launch {
-                        drawerState.close()
-                        onOpenPermissions()
-                    }
+                    closeDrawerAndRun { onOpenPermissions() }
                 },
                 onOpenScheduledTasks = {
-                    scope.launch {
-                        drawerState.close()
-                        onOpenScheduledTasks()
-                    }
+                    closeDrawerAndRun { onOpenScheduledTasks() }
                 },
                 onOpenLively = {
-                    scope.launch {
-                        drawerState.close()
-                        onOpenLively()
-                    }
+                    closeDrawerAndRun { onOpenLively() }
                 },
                 onOpenDocuments = {
-                    scope.launch {
-                        drawerState.close()
-                        onOpenDocuments()
-                    }
+                    closeDrawerAndRun { onOpenDocuments() }
+                },
+                onOpenNotes = {
+                    closeDrawerAndRun { onOpenNotes() }
                 },
                 onOpenSettings = {
-                    scope.launch {
-                        drawerState.close()
-                        onOpenSettings()
-                    }
+                    closeDrawerAndRun { onOpenSettings() }
                 },
             )
         },
@@ -285,7 +289,17 @@ fun ChatScreen(
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     IconButton(
-                        onClick = { scope.launch { drawerState.open() } },
+                        onClick = {
+                            if (drawerBusy || drawerState.isAnimationRunning || drawerState.isOpen) return@IconButton
+                            drawerBusy = true
+                            scope.launch {
+                                try {
+                                    drawerState.open()
+                                } finally {
+                                    drawerBusy = false
+                                }
+                            }
+                        },
                         modifier = Modifier.size(48.dp),
                     ) {
                         Icon(

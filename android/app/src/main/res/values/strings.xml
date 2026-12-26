@@ -56,6 +56,7 @@
     <string name="drawer_nav_scheduled">Scheduled Tasks</string>
     <string name="drawer_nav_lively">Lively</string>
     <string name="drawer_nav_documents">Documents</string>
+    <string name="drawer_nav_notes">Notes</string>
     <string name="history_section_today">Today</string>
     <string name="history_section_last_7_days">Last 7 Days</string>
     <string name="history_section_older">Older</string>
@@ -141,6 +142,7 @@
 
     <string name="special_dnd">Do Not Disturb access</string>
     <string name="special_notifications">Notification access</string>
+    <string name="special_write_settings">Modify system settings</string>
 
     <!-- Lively screen -->
     <string name="lively_title">Lively</string>
@@ -416,4 +418,66 @@
     <string name="dictation_unavailable">Speech recognition is not available on this device.</string>
     <string name="dictation_no_speech">No speech detected.</string>
     <string name="dictation_error">Dictation failed (%1$d).</string>
+
+    <!-- Phase C: Categories & Tool/OS Permissions -->
+    <string name="perm_category_notes">Notes</string>
+    <string name="perm_category_calendar">Calendar</string>
+    <string name="perm_tool_clock_reminders_title">Reminders</string>
+    <string name="perm_tool_clock_reminders_desc">Create, list, snooze, complete, and delete reminders</string>
+    <string name="perm_tool_notes_manage_title">Manage notes</string>
+    <string name="perm_tool_notes_manage_desc">Create, search, edit, and delete notes with reminders</string>
+    <string name="perm_tool_calendar_read_title">Read calendar</string>
+    <string name="perm_tool_calendar_read_desc">View and search calendar events</string>
+    <string name="perm_tool_calendar_write_title">Create &amp; edit events</string>
+    <string name="perm_tool_calendar_write_desc">Add, update, and delete calendar events</string>
+    <string name="perm_tool_system_flashlight_title">Flashlight</string>
+    <string name="perm_tool_system_flashlight_desc">Turn the device torch on or off</string>
+    <string name="perm_tool_system_ringer_title">Ringer mode</string>
+    <string name="perm_tool_system_ringer_desc">Switch between silent, vibrate, and normal</string>
+    <string name="perm_tool_system_display_title">Display settings</string>
+    <string name="perm_tool_system_display_desc">Adjust brightness, screen timeout, and auto-rotate</string>
+    <string name="perm_tool_system_status_title">Device status</string>
+    <string name="perm_tool_system_status_desc">Read battery, network, brightness, volume, and DND state</string>
+    <string name="perm_os_read_calendar_title">Read calendar</string>
+    <string name="perm_os_read_calendar_desc">Access upcoming calendar events</string>
+    <string name="perm_os_write_calendar_title">Write calendar</string>
+    <string name="perm_os_write_calendar_desc">Create, modify, and remove calendar events</string>
+    <string name="perm_os_write_settings_title">Modify system settings</string>
+    <string name="perm_os_write_settings_desc">Change screen brightness, timeout, and auto-rotate</string>
+
+    <!-- Phase C: Trace -->
+    <string name="trace_status_running">Running</string>
+    <string name="trace_thought_and_tools_one_summary">Thought · 1 tool · %1$s</string>
+    <string name="trace_thought_and_tools_summary">Thought · %1$d tools · %2$s</string>
+    <string name="trace_tools_one_summary">1 tool · %1$s</string>
+    <string name="trace_tools_summary">%1$d tools · %2$s</string>
+    <string name="trace_truncated_suffix">\n… (truncated)</string>
+
+    <!-- Phase C: Notes & Reminders -->
+    <string name="drawer_notes">Notes</string>
+    <string name="notes_title">Notes</string>
+    <string name="notes_empty_title">No notes yet</string>
+    <string name="notes_empty_subtitle">Tap + to create a note or set a timed reminder.</string>
+    <string name="notes_new_note">New note</string>
+    <string name="notes_edit_note">Edit note</string>
+    <string name="notes_field_title">Title</string>
+    <string name="notes_field_body">Note</string>
+    <string name="notes_reminder_label">Reminder</string>
+    <string name="notes_reminder_none">No reminder</string>
+    <string name="notes_reminder_set">Set reminder</string>
+    <string name="notes_reminder_clear">Clear</string>
+    <string name="notes_repeat_label">Repeat</string>
+    <string name="notes_repeat_none">Does not repeat</string>
+    <string name="notes_repeat_daily">Daily</string>
+    <string name="notes_repeat_weekly">Weekly</string>
+    <string name="notes_delete_title">Delete note?</string>
+    <string name="notes_delete_message">This permanently deletes \"%1$s\" and cancels any pending reminder.</string>
+    <string name="reminder_channel_name">Reminders</string>
+    <string name="reminder_action_snooze">Snooze 10 min</string>
+    <string name="reminder_action_done">Done</string>
+
+    <!-- Phase C: Upcoming Calendar in Scheduled Tasks -->
+    <string name="calendar_upcoming_title">Upcoming</string>
+    <string name="calendar_upcoming_empty">No upcoming events</string>
+    <string name="calendar_permission_prompt">Grant calendar permission to see upcoming events</string>
 </resources>

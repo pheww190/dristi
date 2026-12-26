@@ -11,8 +11,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -26,6 +28,8 @@ import com.dristi.app.ui.lively.LivelyScreen
 import com.dristi.app.ui.lively.LivelySettingsScreen
 import com.dristi.app.ui.lively.LivelySettingsViewModel
 import com.dristi.app.ui.lively.LivelyViewModel
+import com.dristi.app.ui.notes.NotesScreen
+import com.dristi.app.ui.notes.NotesViewModel
 import com.dristi.app.ui.permissions.PermissionsScreen
 import com.dristi.app.ui.permissions.PermissionsViewModel
 import com.dristi.app.ui.scheduled.ScheduledTasksScreen
@@ -42,7 +46,25 @@ sealed class DristiRoute(val route: String) {
     data object Lively : DristiRoute("lively")
     data object LivelySettings : DristiRoute("lively_settings")
     data object Documents : DristiRoute("documents")
+    data object Notes : DristiRoute("notes")
     data object Settings : DristiRoute("settings")
+}
+
+private fun NavHostController.safeNavigate(route: String) {
+    val entry = currentBackStackEntry ?: return
+    if (entry.lifecycle.currentState != Lifecycle.State.RESUMED) return
+    if (currentDestination?.route == route) return
+    navigate(route) {
+        launchSingleTop = true
+    }
+}
+
+private fun NavHostController.safePopBackStack() {
+    val entry = currentBackStackEntry ?: return
+    if (entry.lifecycle.currentState != Lifecycle.State.RESUMED) return
+    if (previousBackStackEntry == null) return
+    if (currentDestination?.route == DristiRoute.Chat.route) return
+    popBackStack()
 }
 
 @Composable
@@ -52,6 +74,8 @@ fun DristiNavHost(
     deepLinkTaskId: String? = null,
     deepLinkTaskType: TaskType? = null,
     onConsumeDeepLink: () -> Unit = {},
+    deepLinkNoteId: String? = null,
+    onConsumeNoteDeepLink: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
@@ -59,6 +83,7 @@ fun DristiNavHost(
 
     var pendingAttachDocId by remember { mutableStateOf<String?>(null) }
     var pendingOpenTask by remember { mutableStateOf<Pair<String, TaskType>?>(null) }
+    var pendingOpenNoteId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(deepLinkTaskId, deepLinkTaskType) {
         if (!deepLinkTaskId.isNullOrBlank()) {
@@ -67,6 +92,16 @@ fun DristiNavHost(
                 launchSingleTop = true
             }
             onConsumeDeepLink()
+        }
+    }
+
+    LaunchedEffect(deepLinkNoteId) {
+        if (!deepLinkNoteId.isNullOrBlank()) {
+            pendingOpenNoteId = deepLinkNoteId
+            navController.navigate(DristiRoute.Notes.route) {
+                launchSingleTop = true
+            }
+            onConsumeNoteDeepLink()
         }
     }
 
@@ -110,11 +145,12 @@ fun DristiNavHost(
                 onSelectConversation = viewModel::selectConversation,
                 onRenameConversation = viewModel::renameConversation,
                 onDeleteConversation = viewModel::deleteConversation,
-                onOpenPermissions = { navController.navigate(DristiRoute.Permissions.route) },
-                onOpenScheduledTasks = { navController.navigate(DristiRoute.ScheduledTasks.route) },
-                onOpenLively = { navController.navigate(DristiRoute.Lively.route) },
-                onOpenDocuments = { navController.navigate(DristiRoute.Documents.route) },
-                onOpenSettings = { navController.navigate(DristiRoute.Settings.route) },
+                onOpenPermissions = { navController.safeNavigate(DristiRoute.Permissions.route) },
+                onOpenScheduledTasks = { navController.safeNavigate(DristiRoute.ScheduledTasks.route) },
+                onOpenLively = { navController.safeNavigate(DristiRoute.Lively.route) },
+                onOpenDocuments = { navController.safeNavigate(DristiRoute.Documents.route) },
+                onOpenNotes = { navController.safeNavigate(DristiRoute.Notes.route) },
+                onOpenSettings = { navController.safeNavigate(DristiRoute.Settings.route) },
                 onAttachDocumentUri = viewModel::attachDocumentFromUri,
                 onClearAttachedDocument = viewModel::clearAttachedDocument,
                 onSelectSttEngine = viewModel::selectSttEngine,
@@ -138,7 +174,7 @@ fun DristiNavHost(
                 enabledToolPermissionIds = enabledIds,
                 permissionChecker = container.permissionChecker,
                 onSetToolPermission = viewModel::setToolPermission,
-                onBackClick = { navController.popBackStack() },
+                onBackClick = { navController.safePopBackStack() },
             )
         }
 
@@ -149,6 +185,8 @@ fun DristiNavHost(
                     taskScheduler = container.taskScheduler,
                     toolRegistry = container.toolRegistry,
                     toolPermissionStore = container.toolPermissionStore,
+                    calendarHelper = container.calendarHelper,
+                    permissionChecker = container.permissionChecker,
                 ),
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -166,10 +204,38 @@ fun DristiNavHost(
                 onToggleOfflineTask = viewModel::toggleOfflineTask,
                 onRunOfflineTaskNow = viewModel::runOfflineTaskNow,
                 onDeleteOfflineTask = viewModel::deleteOfflineTask,
+                onRefreshUpcoming = viewModel::refreshUpcomingEvents,
+                onOpenCalendarEvent = { event ->
+                    val intent = viewModel.buildOpenEventIntent(event)
+                    if (intent != null && intent.resolveActivity(context.packageManager) != null) {
+                        runCatching { context.startActivity(intent) }
+                    }
+                },
                 onClearFormError = viewModel::clearFormError,
                 onBackClick = {
                     pendingOpenTask = null
-                    navController.popBackStack()
+                    navController.safePopBackStack()
+                },
+            )
+        }
+
+        composable(DristiRoute.Notes.route) {
+            val viewModel: NotesViewModel = viewModel(
+                factory = NotesViewModel.Factory(
+                    noteRepository = container.noteRepository,
+                    reminderScheduler = container.reminderScheduler,
+                ),
+            )
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            NotesScreen(
+                uiState = uiState,
+                initialOpenNoteId = pendingOpenNoteId,
+                onSaveNote = viewModel::saveNote,
+                onDeleteNote = viewModel::deleteNote,
+                onClearFormError = viewModel::clearFormError,
+                onBackClick = {
+                    pendingOpenNoteId = null
+                    navController.safePopBackStack()
                 },
             )
         }
@@ -193,7 +259,7 @@ fun DristiNavHost(
                     navController.popBackStack(DristiRoute.Chat.route, inclusive = false)
                 },
                 onClearError = viewModel::clearError,
-                onBackClick = { navController.popBackStack() },
+                onBackClick = { navController.safePopBackStack() },
             )
         }
 
@@ -219,8 +285,8 @@ fun DristiNavHost(
                 onDismissCameraPermissionBanner = viewModel::dismissCameraPermissionBanner,
                 onCameraUnavailable = viewModel::onCameraUnavailable,
                 onDismissCameraUnavailableBanner = viewModel::dismissCameraUnavailableBanner,
-                onOpenSettings = { navController.navigate(DristiRoute.LivelySettings.route) },
-                onBackClick = { navController.popBackStack() },
+                onOpenSettings = { navController.safeNavigate(DristiRoute.LivelySettings.route) },
+                onBackClick = { navController.safePopBackStack() },
             )
         }
 
@@ -253,7 +319,7 @@ fun DristiNavHost(
                 onSelectDetectionMode = viewModel::selectDetectionMode,
                 onSelectDetectionEngine = viewModel::selectDetectionEngine,
                 onSelectCropMode = viewModel::selectCropMode,
-                onBackClick = { navController.popBackStack() },
+                onBackClick = { navController.safePopBackStack() },
             )
         }
 
@@ -280,9 +346,9 @@ fun DristiNavHost(
                 onSaveClick = viewModel::saveApiSettings,
                 onClearClick = viewModel::clearApiKey,
                 onSelectLanguage = viewModel::selectLanguage,
-                onOpenLivelySettings = { navController.navigate(DristiRoute.LivelySettings.route) },
+                onOpenLivelySettings = { navController.safeNavigate(DristiRoute.LivelySettings.route) },
                 onConsumeFeedback = viewModel::consumeFeedback,
-                onBackClick = { navController.popBackStack() },
+                onBackClick = { navController.safePopBackStack() },
                 onTestConnectionClick = { viewModel.testConnection(context) },
                 onResetUsageStats = viewModel::resetUsageStats,
             )
