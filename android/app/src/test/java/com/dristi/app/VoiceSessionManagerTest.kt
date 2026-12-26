@@ -7,6 +7,8 @@ import com.dristi.app.data.chat.MessageStatus
 import com.dristi.app.data.chat.Role
 import com.dristi.app.data.chat.ToolCallRecord
 import com.dristi.app.data.settings.VoiceSettings
+import com.dristi.app.data.voice.SarvamSttClient
+import com.dristi.app.data.voice.SarvamVoiceConfig
 import com.dristi.app.data.voice.SttEvent
 import com.dristi.app.data.voice.SttSession
 import com.dristi.app.data.voice.SttSessionFactory
@@ -16,10 +18,12 @@ import com.dristi.app.data.voice.VoiceOutputMode
 import com.dristi.app.domain.chat.ChatEvent
 import com.dristi.app.domain.chat.ChatService
 import com.dristi.app.domain.voice.VoiceSessionManager
+import com.dristi.app.domain.voice.VoiceSessionSnapshot
 import com.dristi.app.domain.voice.VoiceSessionState
 import com.dristi.app.platform.audio.AudioCaptureController
 import com.dristi.app.platform.audio.AudioPlaybackController
 import com.dristi.app.platform.audio.AudioPlaybackResult
+import com.dristi.app.platform.audio.StreamingAudioSink
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -399,6 +403,332 @@ class VoiceSessionManagerTest {
         )
         assertEquals("hi-IN", manager.state.value.detectedLanguageCode)
 
+        manager.stop()
+    }
+
+    private class FakeStreamingSink : StreamingAudioSink {
+        val writtenChunks = mutableListOf<ByteArray>()
+        var finished = false
+        var aborted = false
+
+        override fun write(pcmChunk: ByteArray): Int {
+            writtenChunks += pcmChunk
+            return pcmChunk.size
+        }
+
+        override fun finish() {
+            finished = true
+        }
+
+        override fun abort() {
+            aborted = true
+        }
+    }
+
+    private class FakeStreamingPlayer(
+        val sink: FakeStreamingSink = FakeStreamingSink(),
+    ) : AudioPlaybackController {
+        val communicationModeHistory = mutableListOf<Boolean>()
+        var stoppedImmediately = false
+        var openStreamCalls = 0
+        var playPcmCalls = 0
+
+        override fun setCommunicationMode(enabled: Boolean) {
+            communicationModeHistory += enabled
+        }
+
+        override fun openPlaybackStream(
+            sampleRate: Int,
+            onInterrupted: () -> Unit,
+        ): StreamingAudioSink {
+            openStreamCalls++
+            return sink
+        }
+
+        override suspend fun playPcm(
+            pcmBytes: ByteArray,
+            sampleRate: Int,
+            onInterrupted: () -> Unit,
+        ): AudioPlaybackResult {
+            playPcmCalls++
+            return AudioPlaybackResult.Completed
+        }
+
+        override fun stopImmediately() {
+            stoppedImmediately = true
+        }
+    }
+
+    @Test
+    fun bargeInDefaultsToEnabled() {
+        assertTrue(VoiceSettings().bargeInEnabled)
+        assertTrue(VoiceSessionSnapshot().bargeInEnabled)
+    }
+
+    @Test
+    fun sttUrlUsesFastStreamTypeAndParsesPartialLanguage() {
+        val url = SarvamSttClient.buildSttWebSocketUrl("auto")
+        assertTrue("Expected stream_type=fast in $url", url.contains("stream_type=fast"))
+        assertTrue("Expected model=saaras%3Av4 in $url", url.contains("saaras") && url.contains("v4"))
+        assertEquals(3200, SarvamVoiceConfig.STT_CHUNK_BYTES)
+        assertEquals(22_050, SarvamVoiceConfig.TTS_SAMPLE_RATE)
+
+        val event = SarvamSttClient.parseSttEvent(
+            """{"event":"transcript.partial","text":"नमस्ते","language":"hi-IN"}""",
+        ) as SttEvent.PartialTranscript
+        assertEquals("नमस्ते", event.text)
+        assertEquals("hi-IN", event.languageCode)
+    }
+
+    @Test
+    fun partialTranscriptInterruptsSpeakingWithoutSpeechStart() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val stt = FakeSttSession()
+        val capture = FakeCapture()
+        val playbackGate = CompletableDeferred<Unit>()
+        val player = FakePlayer(gate = playbackGate)
+        val tts = FakeTts()
+        val callbacks = RecordingCallbacks()
+
+        val manager = VoiceSessionManager(
+            apiKeyProvider = { "test-key" },
+            voiceSettingsProvider = { VoiceSettings(bargeInEnabled = true) },
+            sttSessionFactory = SttSessionFactory { _, _ -> stt },
+            voiceChatService = object : ChatService {
+                override fun send(history: List<ChatMessage>): Flow<ChatEvent> = flow {
+                    emit(ChatEvent.Completed("Here is a very long response that I am speaking."))
+                }
+            },
+            ttsSynthesizer = tts,
+            audioCapture = capture,
+            audioPlayer = player,
+            dispatcher = dispatcher,
+            externalScope = backgroundScope,
+        )
+
+        manager.start(callbacks)
+        runCurrent()
+        advanceUntilIdle()
+
+        stt.channel.send(SttEvent.FinalTranscript("explain quantum physics", "en-IN"))
+        runCurrent()
+        advanceUntilIdle()
+        assertEquals(VoiceSessionState.SPEAKING, manager.state.value.state)
+        // startTurn() calls stopImmediately() once before opening playback; reset to verify barge-in.
+        player.stoppedImmediately = false
+
+        // Single character noise should NOT interrupt the assistant.
+        stt.channel.send(SttEvent.PartialTranscript("a", "en-IN"))
+        runCurrent()
+        advanceUntilIdle()
+        assertEquals(VoiceSessionState.SPEAKING, manager.state.value.state)
+        assertFalse(player.stoppedImmediately)
+
+        // Real speech partial (>= 2 chars) SHOULD immediately interrupt without SpeechStart.
+        stt.channel.send(SttEvent.PartialTranscript("stop", "hi-IN"))
+        runCurrent()
+        advanceUntilIdle()
+
+        assertTrue(player.stoppedImmediately)
+        assertTrue(tts.cancelled)
+        assertFalse(capture.micMuted)
+        assertEquals(VoiceSessionState.LISTENING, manager.state.value.state)
+        assertEquals("stop", manager.state.value.partialTranscript)
+        assertEquals("hi-IN", manager.state.value.detectedLanguageCode)
+
+        playbackGate.complete(Unit)
+        manager.stop()
+    }
+
+    @Test
+    fun finalTranscriptDuringSpeakingStartsNewTurnImmediately() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val stt = FakeSttSession()
+        val playbackGate = CompletableDeferred<Unit>()
+        val player = FakePlayer(gate = playbackGate)
+        val tts = FakeTts()
+        val callbacks = RecordingCallbacks()
+        var replyIndex = 0
+
+        val manager = VoiceSessionManager(
+            apiKeyProvider = { "test-key" },
+            voiceSettingsProvider = { VoiceSettings(bargeInEnabled = true) },
+            sttSessionFactory = SttSessionFactory { _, _ -> stt },
+            voiceChatService = object : ChatService {
+                override fun send(history: List<ChatMessage>): Flow<ChatEvent> = flow {
+                    replyIndex++
+                    emit(ChatEvent.Completed("Reply #$replyIndex"))
+                }
+            },
+            ttsSynthesizer = tts,
+            audioCapture = FakeCapture(),
+            audioPlayer = player,
+            dispatcher = dispatcher,
+            externalScope = backgroundScope,
+        )
+
+        manager.start(callbacks)
+        runCurrent()
+        advanceUntilIdle()
+
+        stt.channel.send(SttEvent.FinalTranscript("first question", "en-IN"))
+        runCurrent()
+        advanceUntilIdle()
+        assertEquals(VoiceSessionState.SPEAKING, manager.state.value.state)
+
+        // Interrupt directly with a finalized utterance.
+        stt.channel.send(SttEvent.FinalTranscript("second question", "en-IN"))
+        runCurrent()
+        advanceUntilIdle()
+
+        assertTrue(player.stoppedImmediately)
+        assertTrue(tts.cancelled)
+        assertEquals(listOf("first question", "second question"), callbacks.userTurns)
+        assertEquals(listOf("Reply #1", "Reply #2"), callbacks.assistantReplies)
+
+        playbackGate.complete(Unit)
+        manager.stop()
+    }
+
+    @Test
+    fun streamingTtsWritesChunksIncrementallyAndManagesCommunicationMode() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val stt = FakeSttSession()
+        val player = FakeStreamingPlayer()
+        val chunk1 = byteArrayOf(1, 2, 3, 4)
+        val chunk2 = byteArrayOf(5, 6, 7, 8)
+        var recordedChars = 0
+
+        val streamingTts = object : TtsSynthesizer {
+            override suspend fun synthesizeFull(
+                text: String,
+                apiKey: String,
+                languageCode: String,
+                options: TtsVoiceOptions,
+            ): AppResult<ByteArray> = error("Should use synthesizeStream when sink is available")
+
+            override fun synthesizeStream(
+                text: String,
+                apiKey: String,
+                languageCode: String,
+                options: TtsVoiceOptions,
+            ): Flow<AppResult<ByteArray>> = flow {
+                emit(AppResult.Success(chunk1))
+                emit(AppResult.Success(chunk2))
+            }
+
+            override fun cancel() {}
+        }
+
+        val manager = VoiceSessionManager(
+            apiKeyProvider = { "test-key" },
+            voiceSettingsProvider = { VoiceSettings(bargeInEnabled = true) },
+            sttSessionFactory = SttSessionFactory { _, _ -> stt },
+            voiceChatService = object : ChatService {
+                override fun send(history: List<ChatMessage>): Flow<ChatEvent> = flow {
+                    emit(ChatEvent.Completed("Hello!"))
+                }
+            },
+            ttsSynthesizer = streamingTts,
+            audioCapture = FakeCapture(),
+            audioPlayer = player,
+            onUsageTtsChars = { recordedChars += it },
+            dispatcher = dispatcher,
+            externalScope = backgroundScope,
+        )
+
+        manager.start(RecordingCallbacks())
+        runCurrent()
+        advanceUntilIdle()
+        // start() tears down any prior session (false) then enables MODE_IN_COMMUNICATION (true).
+        assertEquals(true, player.communicationModeHistory.last())
+
+        stt.channel.send(SttEvent.FinalTranscript("hi", "en-IN"))
+        runCurrent()
+        advanceUntilIdle()
+
+        assertEquals(1, player.openStreamCalls)
+        assertEquals(0, player.playPcmCalls)
+        assertEquals(2, player.sink.writtenChunks.size)
+        assertTrue(player.sink.finished)
+        assertFalse(player.sink.aborted)
+        assertEquals("Hello!".length, recordedChars)
+        assertEquals(VoiceSessionState.LISTENING, manager.state.value.state)
+
+        manager.stop()
+        assertTrue(player.communicationModeHistory.last() == false)
+    }
+
+    @Test
+    fun streamingTtsAbortsSinkOnBargeIn() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val stt = FakeSttSession()
+        val player = FakeStreamingPlayer()
+        val streamGate = CompletableDeferred<Unit>()
+        var cancelled = false
+
+        val streamingTts = object : TtsSynthesizer {
+            override suspend fun synthesizeFull(
+                text: String,
+                apiKey: String,
+                languageCode: String,
+                options: TtsVoiceOptions,
+            ): AppResult<ByteArray> = error("Should use synthesizeStream")
+
+            override fun synthesizeStream(
+                text: String,
+                apiKey: String,
+                languageCode: String,
+                options: TtsVoiceOptions,
+            ): Flow<AppResult<ByteArray>> = flow {
+                emit(AppResult.Success(byteArrayOf(1, 2, 3, 4)))
+                streamGate.await()
+                emit(AppResult.Success(byteArrayOf(5, 6, 7, 8)))
+            }
+
+            override fun cancel() {
+                cancelled = true
+            }
+        }
+
+        val manager = VoiceSessionManager(
+            apiKeyProvider = { "test-key" },
+            voiceSettingsProvider = { VoiceSettings(bargeInEnabled = true) },
+            sttSessionFactory = SttSessionFactory { _, _ -> stt },
+            voiceChatService = object : ChatService {
+                override fun send(history: List<ChatMessage>): Flow<ChatEvent> = flow {
+                    emit(ChatEvent.Completed("Long streaming answer"))
+                }
+            },
+            ttsSynthesizer = streamingTts,
+            audioCapture = FakeCapture(),
+            audioPlayer = player,
+            dispatcher = dispatcher,
+            externalScope = backgroundScope,
+        )
+
+        manager.start(RecordingCallbacks())
+        runCurrent()
+        advanceUntilIdle()
+
+        stt.channel.send(SttEvent.FinalTranscript("tell me something", "en-IN"))
+        runCurrent()
+        advanceUntilIdle()
+        assertEquals(1, player.sink.writtenChunks.size)
+        assertEquals(VoiceSessionState.SPEAKING, manager.state.value.state)
+
+        stt.channel.send(SttEvent.PartialTranscript("wait", "en-IN"))
+        runCurrent()
+        advanceUntilIdle()
+
+        assertTrue(cancelled)
+        assertTrue(player.stoppedImmediately)
+        assertTrue(player.sink.aborted)
+        assertFalse(player.sink.finished)
+        assertEquals(VoiceSessionState.LISTENING, manager.state.value.state)
+        assertEquals("wait", manager.state.value.partialTranscript)
+
+        streamGate.complete(Unit)
         manager.stop()
     }
 }

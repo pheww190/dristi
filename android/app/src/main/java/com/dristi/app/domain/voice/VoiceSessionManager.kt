@@ -42,9 +42,10 @@ import kotlinx.coroutines.launch
  * Guarantees:
  * - Only one active recording session and STT WebSocket at a time.
  * - Generation counter (`turnId`) ensures stale LLM/TTS responses never overwrite or play after newer turns.
- * - Clean resource teardown (corountines, AudioRecord, AudioTrack, STT/TTS WebSockets) on stop or error.
- * - Built-in barge-in support: when enabled, `SttEvent.SpeechStart` interrupts playback, cancels TTS/LLM,
- *   and starts listening for the new turn immediately.
+ * - Clean resource teardown (coroutines, AudioRecord, AudioTrack, audio mode, STT/TTS WebSockets) on stop or error.
+ * - Built-in barge-in support: when enabled, `SttEvent.SpeechStart`, early `SttEvent.PartialTranscript`,
+ *   or `SttEvent.FinalTranscript` interrupts playback, cancels TTS/LLM, and starts listening immediately.
+ * - Incremental TTS playback via [AudioPlaybackController.openPlaybackStream] (with `synthesizeFull` fallback).
  */
 class VoiceSessionManager(
     private val apiKeyProvider: suspend () -> String,
@@ -88,6 +89,7 @@ class VoiceSessionManager(
     private var activeCallbacks: TurnCallbacks? = null
     private var currentApiKey: String = ""
     private var currentSettings: VoiceSettings = VoiceSettings()
+    private var sendFailureCount = 0
 
     private val _state = MutableStateFlow(VoiceSessionSnapshot())
     val state: StateFlow<VoiceSessionSnapshot> = _state.asStateFlow()
@@ -97,6 +99,7 @@ class VoiceSessionManager(
         tearDownResources(finalState = null)
 
         sessionActive.set(true)
+        sendFailureCount = 0
         activeCallbacks = callbacks
         _state.value = VoiceSessionSnapshot(state = VoiceSessionState.CONNECTING)
 
@@ -144,12 +147,22 @@ class VoiceSessionManager(
                     return@launch
                 }
 
+                // Enter MODE_IN_COMMUNICATION before creating AudioRecord so Android AEC links
+                // against the active playback stream during full-duplex voice barge-in.
+                audioPlayer.setCommunicationMode(settings.bargeInEnabled)
+
                 val captureStarted = audioCapture.start(
                     scope = this,
                     useEchoCancellation = settings.bargeInEnabled,
                     onChunk = { pcmChunk ->
                         if (sessionActive.get() && activeSttSession === sttSession) {
-                            sttSession.sendAudioChunk(pcmChunk)
+                            val ok = sttSession.sendAudioChunk(pcmChunk)
+                            if (!ok) {
+                                sendFailureCount++
+                                if (sendFailureCount == 1 || sendFailureCount % 50 == 0) {
+                                    Log.w(TAG, "Failed to forward PCM chunk to STT (count=$sendFailureCount)")
+                                }
+                            }
                         }
                     },
                     onError = { err ->
@@ -165,6 +178,7 @@ class VoiceSessionManager(
                     return@launch
                 }
 
+                audioCapture.setMuted(false)
                 _state.update {
                     it.copy(
                         state = VoiceSessionState.LISTENING,
@@ -207,31 +221,38 @@ class VoiceSessionManager(
     private suspend fun handleSttEvent(event: SttEvent, callbacks: TurnCallbacks) {
         when (event) {
             is SttEvent.SessionBegin -> {
-                Log.d(TAG, "STT session started")
+                Log.d(TAG, "STT session started (bargeIn=${currentSettings.bargeInEnabled})")
             }
             SttEvent.SpeechStart -> {
                 val current = _state.value.state
                 if (currentSettings.bargeInEnabled &&
                     (current == VoiceSessionState.SPEAKING || current == VoiceSessionState.PROCESSING)
                 ) {
-                    Log.d(TAG, "Barge-in detected: interrupting active turn")
-                    cancelCurrentTurn()
-                    audioCapture.setMuted(false)
-                    _state.update {
-                        it.copy(
-                            state = VoiceSessionState.LISTENING,
-                            partialTranscript = "",
-                            error = null,
-                            activeTurnId = activeTurnId.get(),
-                        )
-                    }
+                    interruptForBargeIn(reason = "vad.speech_start", partialText = "", detectedLang = null)
                 }
             }
             SttEvent.SpeechEnd -> Unit
             is SttEvent.PartialTranscript -> {
                 val current = _state.value.state
-                if (current == VoiceSessionState.LISTENING || currentSettings.bargeInEnabled) {
-                    _state.update { it.copy(partialTranscript = event.text) }
+                val trimmed = event.text.trim()
+                val detectedLang = cleanLanguageCode(event.languageCode)
+
+                if (currentSettings.bargeInEnabled &&
+                    (current == VoiceSessionState.SPEAKING || current == VoiceSessionState.PROCESSING) &&
+                    trimmed.length >= MIN_BARGE_IN_PARTIAL_CHARS
+                ) {
+                    interruptForBargeIn(
+                        reason = "transcript.partial",
+                        partialText = event.text,
+                        detectedLang = detectedLang,
+                    )
+                } else if (current == VoiceSessionState.LISTENING) {
+                    _state.update {
+                        it.copy(
+                            partialTranscript = event.text,
+                            detectedLanguageCode = detectedLang ?: it.detectedLanguageCode,
+                        )
+                    }
                 }
             }
             is SttEvent.FinalTranscript -> {
@@ -275,6 +296,25 @@ class VoiceSessionManager(
         }
     }
 
+    private fun interruptForBargeIn(
+        reason: String,
+        partialText: String,
+        detectedLang: String?,
+    ) {
+        Log.d(TAG, "Barge-in triggered ($reason): interrupting active turn")
+        cancelCurrentTurn()
+        audioCapture.setMuted(false)
+        _state.update {
+            it.copy(
+                state = VoiceSessionState.LISTENING,
+                partialTranscript = partialText,
+                detectedLanguageCode = detectedLang ?: it.detectedLanguageCode,
+                error = null,
+                activeTurnId = activeTurnId.get(),
+            )
+        }
+    }
+
     private fun startTurn(
         utterance: String,
         languageCode: String?,
@@ -287,11 +327,11 @@ class VoiceSessionManager(
 
         if (!currentSettings.bargeInEnabled) {
             audioCapture.setMuted(true)
+        } else {
+            audioCapture.setMuted(false)
         }
 
-        val resolvedSpokenLanguage = languageCode
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() && !it.equals(SarvamVoiceConfig.STT_LANGUAGE_AUTO, ignoreCase = true) }
+        val resolvedSpokenLanguage = cleanLanguageCode(languageCode)
             ?: SarvamVoiceConfig.inferLanguageFromScript(utterance, currentSettings.languageCode)
 
         val activeOutputMode = currentSettings.outputMode
@@ -402,40 +442,16 @@ class VoiceSessionManager(
                     temperature = currentSettings.ttsTemperature,
                 )
 
-                val audioResult = ttsSynthesizer.synthesizeFull(
-                    text = spokenText,
-                    apiKey = currentApiKey,
-                    languageCode = ttsLanguage,
-                    options = ttsOptions,
-                )
+                val playbackOutcome = speakWithStreamingFallback(
+                    turnId = turnId,
+                    spokenText = spokenText,
+                    ttsLanguage = ttsLanguage,
+                    ttsOptions = ttsOptions,
+                ) ?: return@launch
 
                 if (!isCurrentTurn(turnId)) return@launch
 
-                val pcmBytes = when (audioResult) {
-                    is AppResult.Success -> {
-                        onUsageTtsChars(spokenText.length)
-                        audioResult.value
-                    }
-                    is AppResult.Failure -> {
-                        if (audioResult.error == AppError.InsufficientCredits) {
-                            onQuotaExhausted()
-                        }
-                        failSession(audioResult.error)
-                        return@launch
-                    }
-                }
-
-                val playbackResult = audioPlayer.playPcm(
-                    pcmBytes = pcmBytes,
-                    sampleRate = SarvamVoiceConfig.TTS_SAMPLE_RATE,
-                    onInterrupted = {
-                        Log.d(TAG, "Audio focus lost during playback")
-                    },
-                )
-
-                if (!isCurrentTurn(turnId)) return@launch
-
-                when (playbackResult) {
+                when (playbackOutcome) {
                     AudioPlaybackResult.Completed, AudioPlaybackResult.Interrupted -> {
                         audioCapture.setMuted(false)
                         _state.update {
@@ -447,7 +463,7 @@ class VoiceSessionManager(
                         }
                     }
                     is AudioPlaybackResult.Failed -> {
-                        failSession(playbackResult.error)
+                        failSession(playbackOutcome.error)
                     }
                 }
             } catch (_: CancellationException) {
@@ -460,6 +476,121 @@ class VoiceSessionManager(
             }
         }
     }
+
+    /**
+     * Pipes incremental TTS PCM chunks directly into [AudioPlaybackController.openPlaybackStream]
+     * for minimal first-audio latency. Falls back to `synthesizeFull` + `playPcm` when a controller
+     * does not supply a streaming sink.
+     *
+     * Returns `null` if the turn was cancelled or failed the session directly.
+     */
+    private suspend fun speakWithStreamingFallback(
+        turnId: Long,
+        spokenText: String,
+        ttsLanguage: String,
+        ttsOptions: TtsVoiceOptions,
+    ): AudioPlaybackResult? {
+        val stream = audioPlayer.openPlaybackStream(
+            sampleRate = SarvamVoiceConfig.TTS_SAMPLE_RATE,
+            onInterrupted = { Log.d(TAG, "Audio focus lost during streaming playback") },
+        )
+        if (stream != null) {
+            var finishedCleanly = false
+            var ttsFailure: AppError? = null
+            var playbackFailure: AppError? = null
+            var usageRecorded = false
+
+            try {
+                ttsSynthesizer.synthesizeStream(
+                    text = spokenText,
+                    apiKey = currentApiKey,
+                    languageCode = ttsLanguage,
+                    options = ttsOptions,
+                ).collect { chunkResult ->
+                    if (!isCurrentTurn(turnId)) return@collect
+                    when (chunkResult) {
+                        is AppResult.Success -> {
+                            val bytes = chunkResult.value
+                            if (bytes.isNotEmpty()) {
+                                if (!usageRecorded) {
+                                    usageRecorded = true
+                                    onUsageTtsChars(spokenText.length)
+                                }
+                                val written = stream.write(bytes)
+                                if (written < 0) {
+                                    if (isCurrentTurn(turnId)) {
+                                        playbackFailure = AppError.AudioPlaybackError(
+                                            "Streaming playback write failed (code $written)",
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        is AppResult.Failure -> {
+                            ttsFailure = chunkResult.error
+                        }
+                    }
+                }
+
+                if (!isCurrentTurn(turnId)) return null
+
+                val tErr = ttsFailure
+                if (tErr != null) {
+                    if (tErr == AppError.InsufficientCredits) {
+                        onQuotaExhausted()
+                    }
+                    failSession(tErr)
+                    return null
+                }
+
+                val pErr = playbackFailure
+                if (pErr != null) {
+                    return AudioPlaybackResult.Failed(pErr)
+                }
+
+                finishedCleanly = true
+                stream.finish()
+                return AudioPlaybackResult.Completed
+            } finally {
+                if (!finishedCleanly) {
+                    stream.abort()
+                }
+            }
+        }
+
+        // Fallback path when no streaming sink is available.
+        val audioResult = ttsSynthesizer.synthesizeFull(
+            text = spokenText,
+            apiKey = currentApiKey,
+            languageCode = ttsLanguage,
+            options = ttsOptions,
+        )
+        if (!isCurrentTurn(turnId)) return null
+
+        val pcmBytes = when (audioResult) {
+            is AppResult.Success -> {
+                onUsageTtsChars(spokenText.length)
+                audioResult.value
+            }
+            is AppResult.Failure -> {
+                if (audioResult.error == AppError.InsufficientCredits) {
+                    onQuotaExhausted()
+                }
+                failSession(audioResult.error)
+                return null
+            }
+        }
+
+        return audioPlayer.playPcm(
+            pcmBytes = pcmBytes,
+            sampleRate = SarvamVoiceConfig.TTS_SAMPLE_RATE,
+            onInterrupted = { Log.d(TAG, "Audio focus lost during playback") },
+        )
+    }
+
+    private fun cleanLanguageCode(raw: String?): String? = raw
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && !it.equals(SarvamVoiceConfig.STT_LANGUAGE_AUTO, ignoreCase = true) }
 
     private fun cancelCurrentTurn(): Long {
         val invalidated = turnIdGenerator.incrementAndGet()
@@ -487,6 +618,7 @@ class VoiceSessionManager(
         sessionJob?.cancel()
         sessionJob = null
         audioCapture.stop()
+        audioPlayer.setCommunicationMode(false)
         val stt = activeSttSession
         activeSttSession = null
         stt?.close()
@@ -508,5 +640,6 @@ class VoiceSessionManager(
 
     companion object {
         private const val TAG = "VoiceSessionManager"
+        internal const val MIN_BARGE_IN_PARTIAL_CHARS = 2
     }
 }

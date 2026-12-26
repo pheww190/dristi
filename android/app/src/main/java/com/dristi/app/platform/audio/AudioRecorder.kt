@@ -103,15 +103,19 @@ class AudioRecorder(
                     return@launch
                 }
 
-                if (useEchoCancellation && AcousticEchoCanceler.isAvailable()) {
+                val aecAvailable = AcousticEchoCanceler.isAvailable()
+                if (useEchoCancellation && aecAvailable) {
                     aec = runCatching {
                         AcousticEchoCanceler.create(recorder.audioSessionId)?.apply {
                             enabled = true
                         }
                     }.getOrNull()
                     echoCanceler = aec
-                    Log.d(TAG, "AcousticEchoCanceler enabled=${aec?.enabled == true}")
                 }
+                Log.d(
+                    TAG,
+                    "AudioRecord initialized (source=$audioSource, sampleRate=$sampleRate, chunkBytes=$chunkBytes, bufferSize=$bufferSize, aecRequested=$useEchoCancellation, aecAvailable=$aecAvailable, aecEnabled=${aec?.enabled == true})",
+                )
 
                 recorder.startRecording()
                 if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
@@ -120,10 +124,15 @@ class AudioRecorder(
                 }
 
                 val readBuffer = ByteArray(chunkBytes)
+                var loggedFirstChunk = false
                 while (isActive && running.get()) {
                     val readCount = recorder.read(readBuffer, 0, readBuffer.size)
                     when {
                         readCount > 0 -> {
+                            if (!loggedFirstChunk) {
+                                loggedFirstChunk = true
+                                Log.d(TAG, "First PCM chunk captured (bytes=$readCount, muted=${muted.get()})")
+                            }
                             if (!muted.get()) {
                                 // Only copy and emit the exact bytes returned by AudioRecord.read().
                                 onChunk(readBuffer.copyOf(readCount))

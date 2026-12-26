@@ -15,6 +15,7 @@ import com.dristi.app.data.settings.SettingsRepository
 import com.dristi.app.domain.lively.LivelyAiMode
 import com.dristi.app.domain.voice.VoiceSessionManager
 import com.dristi.app.domain.voice.VoiceSessionSnapshot
+import com.dristi.app.domain.voice.VoiceSessionState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,7 +66,15 @@ class LivelyViewModel(
         }
         viewModelScope.launch {
             voiceSessionManager.state.collectLatest { snapshot ->
-                _uiState.update { it.copy(voice = snapshot) }
+                _uiState.update { current ->
+                    val startingNewUtterance = snapshot.state == VoiceSessionState.LISTENING &&
+                        snapshot.partialTranscript.isNotBlank()
+                    current.copy(
+                        voice = snapshot,
+                        recentAssistantReply = if (startingNewUtterance) null else current.recentAssistantReply,
+                        recentToolCount = if (startingNewUtterance) 0 else current.recentToolCount,
+                    )
+                }
             }
         }
     }

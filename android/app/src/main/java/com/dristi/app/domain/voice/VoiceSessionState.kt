@@ -24,6 +24,6 @@ data class VoiceSessionSnapshot(
     val autoDetectLanguage: Boolean = true,
     val outputMode: VoiceOutputMode = VoiceOutputMode.NATIVE,
     val error: AppError? = null,
-    val bargeInEnabled: Boolean = false,
+    val bargeInEnabled: Boolean = true,
     val activeTurnId: Long = 0L,
 )

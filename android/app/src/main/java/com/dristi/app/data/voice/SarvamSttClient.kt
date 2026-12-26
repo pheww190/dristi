@@ -29,7 +29,10 @@ sealed interface SttEvent {
     data class SessionBegin(val sessionId: String?) : SttEvent
     data object SpeechStart : SttEvent
     data object SpeechEnd : SttEvent
-    data class PartialTranscript(val text: String) : SttEvent
+    data class PartialTranscript(
+        val text: String,
+        val languageCode: String? = null,
+    ) : SttEvent
     data class FinalTranscript(val text: String, val languageCode: String?) : SttEvent
     data class SessionEnd(val audioDurationSeconds: Double? = null) : SttEvent
     data class Error(val error: AppError, val isFatal: Boolean = true) : SttEvent
@@ -78,32 +81,26 @@ class SarvamSttClient(
         @Volatile
         private var closedByClient = false
 
+        @Volatile
+        private var sendFailureCount = 0
+
         private val webSocket: WebSocket
 
         override val events: Flow<SttEvent> = eventChannel.receiveAsFlow()
 
         init {
             val sttLang = SarvamVoiceConfig.toSttLanguageCode(languageCode)
-            val url = SarvamVoiceConfig.STT_WS_URL
-                .replaceFirst("wss://", "https://")
-                .toHttpUrl()
-                .newBuilder()
-                .addQueryParameter("model", SarvamVoiceConfig.STT_MODEL)
-                .addQueryParameter("mode", SarvamVoiceConfig.STT_MODE)
-                .addQueryParameter("language_code", sttLang)
-                .addQueryParameter("endpointing", SarvamVoiceConfig.STT_ENDPOINTING)
-                .addQueryParameter("sample_rate", SarvamVoiceConfig.STT_SAMPLE_RATE.toString())
-                .addQueryParameter("encoding", SarvamVoiceConfig.STT_ENCODING)
-                .build()
-                .toString()
-                .replaceFirst("https://", "wss://")
+            val url = buildSttWebSocketUrl(languageCode)
 
             val request = Request.Builder()
                 .url(url)
                 .header(SarvamVoiceConfig.AUTH_HEADER, apiKey.trim())
                 .build()
 
-            Log.d(TAG, "Opening STT WebSocket (model=${SarvamVoiceConfig.STT_MODEL}, mode=${SarvamVoiceConfig.STT_MODE}, lang=$sttLang)")
+            Log.d(
+                TAG,
+                "Opening STT WebSocket (model=${SarvamVoiceConfig.STT_MODEL}, mode=${SarvamVoiceConfig.STT_MODE}, stream_type=${SarvamVoiceConfig.STT_STREAM_TYPE}, lang=$sttLang)",
+            )
             webSocket = client.newWebSocket(
                 request,
                 object : WebSocketListener() {
@@ -159,7 +156,14 @@ class SarvamSttClient(
                 put("event", "audio_input")
                 put("audio", base64)
             }.toString()
-            return webSocket.send(payload)
+            val sent = webSocket.send(payload)
+            if (!sent) {
+                val count = ++sendFailureCount
+                if (count == 1 || count % 50 == 0) {
+                    Log.w(TAG, "STT audio chunk send returned false (failures=$count)")
+                }
+            }
+            return sent
         }
 
         override fun sendPing(): Boolean {
@@ -214,6 +218,24 @@ class SarvamSttClient(
             )
         }
 
+        internal fun buildSttWebSocketUrl(languageCode: String): String {
+            val sttLang = SarvamVoiceConfig.toSttLanguageCode(languageCode)
+            return SarvamVoiceConfig.STT_WS_URL
+                .replaceFirst("wss://", "https://")
+                .toHttpUrl()
+                .newBuilder()
+                .addQueryParameter("model", SarvamVoiceConfig.STT_MODEL)
+                .addQueryParameter("mode", SarvamVoiceConfig.STT_MODE)
+                .addQueryParameter("language_code", sttLang)
+                .addQueryParameter("endpointing", SarvamVoiceConfig.STT_ENDPOINTING)
+                .addQueryParameter("stream_type", SarvamVoiceConfig.STT_STREAM_TYPE)
+                .addQueryParameter("sample_rate", SarvamVoiceConfig.STT_SAMPLE_RATE.toString())
+                .addQueryParameter("encoding", SarvamVoiceConfig.STT_ENCODING)
+                .build()
+                .toString()
+                .replaceFirst("https://", "wss://")
+        }
+
         internal fun parseSttEvent(rawJson: String): SttEvent? {
             val obj = runCatching { json.parseToJsonElement(rawJson).jsonObject }.getOrNull()
                 ?: return null
@@ -226,16 +248,26 @@ class SarvamSttClient(
                     val sessionId = obj["session_id"]?.jsonPrimitive?.contentOrNull
                     SttEvent.SessionBegin(sessionId)
                 }
-                "vad.speech_start", "speech_start" -> SttEvent.SpeechStart
-                "vad.speech_end", "speech_end" -> SttEvent.SpeechEnd
+                "vad.speech_start", "speech_start" -> {
+                    Log.d(TAG, "STT event: vad.speech_start")
+                    SttEvent.SpeechStart
+                }
+                "vad.speech_end", "speech_end" -> {
+                    Log.d(TAG, "STT event: vad.speech_end")
+                    SttEvent.SpeechEnd
+                }
                 "transcript.partial" -> {
                     val text = obj["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                    SttEvent.PartialTranscript(text)
+                    val lang = obj["language_code"]?.jsonPrimitive?.contentOrNull
+                        ?: obj["language"]?.jsonPrimitive?.contentOrNull
+                    Log.d(TAG, "STT event: transcript.partial (len=${text.length}, lang=$lang)")
+                    SttEvent.PartialTranscript(text = text, languageCode = lang)
                 }
                 "transcript.final" -> {
                     val text = obj["text"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
                     val lang = obj["language_code"]?.jsonPrimitive?.contentOrNull
                         ?: obj["language"]?.jsonPrimitive?.contentOrNull
+                    Log.d(TAG, "STT event: transcript.final (len=${text.length}, lang=$lang)")
                     SttEvent.FinalTranscript(text = text, languageCode = lang)
                 }
                 "session.end" -> {

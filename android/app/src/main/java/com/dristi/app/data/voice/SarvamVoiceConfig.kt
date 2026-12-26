@@ -25,12 +25,13 @@ object SarvamVoiceConfig {
     const val STT_MODE = "transcribe" // Keeps transcripts in the user's spoken native language/script
     const val STT_LANGUAGE_AUTO = "auto"
     const val STT_ENDPOINTING = "vad"
+    const val STT_STREAM_TYPE = "fast" // 500 ms window for low-latency live sync (vs 1000 ms balanced)
     const val STT_ENCODING = "linear16"
     const val STT_SAMPLE_RATE = 16_000
     const val STT_CHANNELS = 1
-    const val STT_CHUNK_MS = 20
+    const val STT_CHUNK_MS = 100 // Recommended ~100 ms chunks to reduce WebSocket frame overhead
     const val STT_BYTES_PER_SAMPLE = 2
-    const val STT_CHUNK_BYTES = STT_SAMPLE_RATE * STT_BYTES_PER_SAMPLE * STT_CHUNK_MS / 1000 // 640 bytes
+    const val STT_CHUNK_BYTES = STT_SAMPLE_RATE * STT_BYTES_PER_SAMPLE * STT_CHUNK_MS / 1000 // 3,200 bytes
 
     // LLM (OpenAI-compatible v2 Chat Completions)
     const val LLM_ENDPOINT_URL = "https://api.sarvam.ai/v2/chat/completions"
