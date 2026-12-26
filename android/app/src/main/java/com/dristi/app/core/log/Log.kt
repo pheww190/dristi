@@ -15,19 +15,35 @@ object Log {
     }
 
     fun d(tag: String, message: String) {
-        AndroidLog.d(tag, redact(message))
+        try {
+            AndroidLog.d(tag, redact(message))
+        } catch (_: RuntimeException) {
+            // Ignored in pure JVM unit tests where android.util.Log is not mocked.
+        }
     }
 
     fun i(tag: String, message: String) {
-        AndroidLog.i(tag, redact(message))
+        try {
+            AndroidLog.i(tag, redact(message))
+        } catch (_: RuntimeException) {
+            // Ignored in pure JVM unit tests where android.util.Log is not mocked.
+        }
     }
 
     fun w(tag: String, message: String, throwable: Throwable? = null) {
-        AndroidLog.w(tag, redact(message), throwable)
+        try {
+            AndroidLog.w(tag, redact(message), throwable)
+        } catch (_: RuntimeException) {
+            // Ignored in pure JVM unit tests where android.util.Log is not mocked.
+        }
     }
 
     fun e(tag: String, message: String, throwable: Throwable? = null) {
-        AndroidLog.e(tag, redact(message), throwable)
+        try {
+            AndroidLog.e(tag, redact(message), throwable)
+        } catch (_: RuntimeException) {
+            // Ignored in pure JVM unit tests where android.util.Log is not mocked.
+        }
     }
 
     internal fun redact(message: String): String {

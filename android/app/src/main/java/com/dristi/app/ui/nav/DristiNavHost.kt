@@ -12,6 +12,7 @@ import com.dristi.app.DristiApp
 import com.dristi.app.ui.chat.ChatScreen
 import com.dristi.app.ui.chat.ChatViewModel
 import com.dristi.app.ui.lively.LivelyScreen
+import com.dristi.app.ui.lively.LivelyViewModel
 import com.dristi.app.ui.permissions.PermissionsScreen
 import com.dristi.app.ui.permissions.PermissionsViewModel
 import com.dristi.app.ui.scheduled.ScheduledTasksScreen
@@ -47,6 +48,7 @@ fun DristiNavHost(
                     chatRepository = container.chatRepository,
                     settingsRepository = container.settingsRepository,
                     chatService = container.chatService,
+                    voiceSessionManager = container.voiceSessionManager,
                 ),
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -64,6 +66,12 @@ fun DristiNavHost(
                 onOpenScheduledTasks = { navController.navigate(DristiRoute.ScheduledTasks.route) },
                 onOpenLively = { navController.navigate(DristiRoute.Lively.route) },
                 onOpenSettings = { navController.navigate(DristiRoute.Settings.route) },
+                onStartVoiceClick = viewModel::startVoiceSession,
+                onStopVoiceClick = viewModel::stopVoiceSession,
+                onDismissVoiceBar = viewModel::dismissVoiceBar,
+                onToggleVoiceOutputMode = viewModel::toggleVoiceOutputMode,
+                onMicPermissionDenied = viewModel::onMicPermissionDenied,
+                onDismissMicPermissionBanner = viewModel::dismissMicPermissionBanner,
             )
         }
 
@@ -89,7 +97,21 @@ fun DristiNavHost(
         }
 
         composable(DristiRoute.Lively.route) {
+            val viewModel: LivelyViewModel = viewModel(
+                factory = LivelyViewModel.Factory(
+                    settingsRepository = container.settingsRepository,
+                    localPreviewPlayer = container.localVoicePreviewPlayer,
+                ),
+            )
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             LivelyScreen(
+                uiState = uiState,
+                onSelectTtsModel = viewModel::selectTtsModel,
+                onSelectSpeaker = viewModel::selectSpeaker,
+                onPreviewSpeaker = viewModel::previewSpeakerLocally,
+                onStopPreview = viewModel::stopPreview,
+                onToggleBargeIn = viewModel::setBargeInEnabled,
+                onToggleAutoDetectLanguage = viewModel::setAutoDetectLanguage,
                 onBackClick = { navController.popBackStack() },
             )
         }
@@ -98,6 +120,9 @@ fun DristiNavHost(
             val viewModel: SettingsViewModel = viewModel(
                 factory = SettingsViewModel.Factory(
                     settingsRepository = container.settingsRepository,
+                    connectionTester = container.apiConnectionTester,
+                    localPreviewPlayer = container.localVoicePreviewPlayer,
+                    usageStatsStore = container.usageStatsStore,
                 ),
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -114,6 +139,18 @@ fun DristiNavHost(
                 onSelectLanguage = viewModel::selectLanguage,
                 onConsumeFeedback = viewModel::consumeFeedback,
                 onBackClick = { navController.popBackStack() },
+                onTestConnectionClick = { viewModel.testConnection(context) },
+                onSelectTtsSpeaker = viewModel::selectTtsSpeaker,
+                onToggleAutoDetectLanguage = viewModel::setAutoDetectLanguage,
+                onSelectOutputMode = viewModel::selectOutputMode,
+                onTtsPaceChange = viewModel::onTtsPaceChange,
+                onTtsPitchChange = viewModel::onTtsPitchChange,
+                onTtsLoudnessChange = viewModel::onTtsLoudnessChange,
+                onTtsTemperatureChange = viewModel::onTtsTemperatureChange,
+                onResetVoiceTuning = viewModel::resetVoiceTuningDefaults,
+                onPreviewVoice = { viewModel.previewVoice(context) },
+                onResetUsageStats = viewModel::resetUsageStats,
+                onToggleBargeIn = viewModel::setBargeInEnabled,
             )
         }
     }

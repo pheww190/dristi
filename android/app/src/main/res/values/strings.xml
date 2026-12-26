@@ -141,13 +141,21 @@
     <string name="lively_section_session">Session</string>
     <string name="lively_voice_model">Voice model</string>
     <string name="lively_voice_model_value">Not configured</string>
+    <string name="lively_conversation_model">Conversation LLM</string>
     <string name="lively_video_model">Video model</string>
     <string name="lively_video_model_value">Not configured</string>
-    <string name="lively_timings">Timings</string>
+    <string name="lively_coming_soon">Coming soon</string>
+    <string name="lively_timings">Turn interruption (barge-in)</string>
+    <string name="lively_timing_standard">Standard (speaker-safe)</string>
+    <string name="lively_timing_barge_in">Interruptible (best with headphones)</string>
     <string name="lively_timings_value">Default</string>
     <string name="lively_voice_type">Voice type</string>
     <string name="lively_voice_type_value">Default</string>
-    <string name="lively_footer_note">Real-time voice and video options will be configurable here.</string>
+    <string name="lively_offline_preview_badge">Cached locally after 1st play</string>
+    <string name="lively_custom_speaker_row">Enter custom persona ID…</string>
+    <string name="lively_cd_play_preview">Play local voice preview</string>
+    <string name="lively_cd_stop_preview">Stop preview</string>
+    <string name="lively_footer_note">The first time you preview a voice, Dristi fetches a short sample from Sarvam and saves it permanently in the local Room database. Every future play runs offline with zero API calls.</string>
 
     <!-- Scheduled Tasks screen -->
     <string name="scheduled_title">Scheduled Tasks</string>
@@ -227,6 +235,7 @@
     <!-- Errors -->
     <string name="err_missing_key">No API key configured. Add one in Settings.</string>
     <string name="err_invalid_key">API key was rejected (401/403). Check your key in Settings.</string>
+    <string name="err_insufficient_credits">Out of Sarvam credits (402). Top up in the Sarvam Dashboard.</string>
     <string name="err_rate_limited">Rate limit reached. Try again shortly.</string>
     <string name="err_rate_limited_seconds">Rate limit reached. Try again in %1$d seconds.</string>
     <string name="err_bad_request">Request was rejected by the server (400).</string>
@@ -248,4 +257,66 @@
     <string name="err_special_access">Special access required: %1$s</string>
     <string name="err_tool_failed">%1$s failed: %2$s</string>
     <string name="err_invalid_args">Invalid arguments for %1$s: %2$s</string>
+    <string name="err_audio_record">Microphone error: %1$s</string>
+    <string name="err_audio_record_generic">Unable to access the microphone.</string>
+    <string name="err_audio_playback">Audio playback error: %1$s</string>
+    <string name="err_audio_playback_generic">Unable to play assistant audio.</string>
+    <string name="err_voice_service">%1$s error: %2$s</string>
+    <string name="err_voice_service_code">%1$s error (%2$d): %3$s</string>
+
+    <!-- Voice session -->
+    <string name="cd_voice_stop">Stop voice session</string>
+    <string name="cd_voice_start">Start voice session</string>
+    <string name="voice_state_connecting">Connecting to voice…</string>
+    <string name="voice_state_listening">Listening…</string>
+    <string name="voice_state_processing">Thinking…</string>
+    <string name="voice_state_speaking">Speaking…</string>
+    <string name="voice_state_stopped">Voice session ended</string>
+    <string name="voice_state_error">Voice error</string>
+    <string name="voice_mic_permission_denied">Microphone permission is required for live voice chat.</string>
+    <string name="voice_partial_placeholder">Speak now…</string>
+    <string name="voice_barge_in_label">Barge-in</string>
+    <string name="action_stop">Stop</string>
+
+    <!-- Connection test & voice settings -->
+    <string name="action_test_connection">Test connection</string>
+    <string name="settings_testing_connection">Testing connection…</string>
+    <string name="settings_connection_ok">Connection successful (%1$s)</string>
+    <string name="settings_connection_failed">Connection failed: %1$s</string>
+    <string name="settings_voice_speaker_label">Voice speaker</string>
+    <string name="settings_voice_model_label">Voice LLM model</string>
+    <string name="settings_voice_section">Voice</string>
+    <string name="settings_voice_barge_in_title">Allow interruption (barge-in)</string>
+    <string name="settings_voice_barge_in_subtitle">Stop playback when you start speaking (best with headphones)</string>
+    <string name="settings_voice_auto_lang_title">Auto-detect spoken language</string>
+    <string name="settings_voice_auto_lang_subtitle">Match STT and TTS to whatever language you speak</string>
+    <string name="settings_voice_output_mode_title">On-screen output script</string>
+    <string name="settings_voice_output_native">Native</string>
+    <string name="settings_voice_output_english">English text</string>
+    <string name="settings_voice_output_native_desc">Both spoken audio and on-screen text in your spoken language</string>
+    <string name="settings_voice_output_english_desc">Voice speaks your language; screen shows English/transliteration + extra notes</string>
+    <string name="settings_voice_customize_title">Voice customization</string>
+    <string name="settings_voice_pace_label">Pace</string>
+    <string name="settings_voice_pitch_label">Pitch</string>
+    <string name="settings_voice_loudness_label">Loudness</string>
+    <string name="settings_voice_temperature_label">Expressiveness (temperature)</string>
+    <string name="settings_voice_preview">Preview voice</string>
+    <string name="settings_voice_previewing">Generating preview…</string>
+    <string name="settings_voice_custom_speaker_label">Custom persona ID (optional)</string>
+    <string name="settings_voice_custom_speaker_helper">Any valid bulbul:v4-flash speaker ID, e.g. shubh_enhi_ads</string>
+    <string name="settings_voice_reset_tuning">Reset defaults</string>
+    <string name="voice_chip_auto">auto</string>
+    <string name="voice_chip_native">Native</string>
+    <string name="voice_chip_english">EN text</string>
+
+    <!-- Credits & usage -->
+    <string name="settings_credits_section">Credits &amp; Usage</string>
+    <string name="settings_credits_balance_note">Sarvam does not provide a credit-balance API for standard API keys. Check your exact balance under Settings → Billing in the Sarvam Dashboard.</string>
+    <string name="settings_credits_exhausted_warning">Your last request returned HTTP 402 (out of credits). Top up in the Sarvam Dashboard to continue.</string>
+    <string name="settings_credits_open_dashboard">Open Sarvam Billing</string>
+    <string name="settings_usage_turns">Voice turns</string>
+    <string name="settings_usage_stt_seconds">STT audio streamed</string>
+    <string name="settings_usage_tts_chars">TTS characters</string>
+    <string name="settings_usage_reset">Reset local counters</string>
+    <string name="settings_usage_seconds_fmt">%1$.1f s</string>
 </resources>
