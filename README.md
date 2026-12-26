@@ -30,6 +30,14 @@ You give it a key. It gives you a phone that listens and acts.
 |---|---|
 | ![Lively text](docs/screenshots/lively-3.png) | ![Lively settings](docs/screenshots/lively-4.png) |
 
+## Website
+
+Live at [anandk2662.github.io/dristi](https://anandk2662.github.io/dristi/).
+
+| Home | Languages |
+|---|---|
+| ![Website home](docs/screenshots/website-hero.png) | ![Languages](docs/screenshots/website-languages.png) |
+
 ---
 
 ## What is Dristi?
