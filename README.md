@@ -14,25 +14,13 @@ You give it a key. It gives you a phone that listens and acts.
 
 ## Screenshots
 
-| Chat with reasoning + tools | Tool trace (arguments → result) |
+| Thought + reasoning | The model lists its tools |
 |---|---|
-| ![Chat](docs/screenshots/chat-thought.png) | ![Tool trace](docs/screenshots/chat-tool-list.png) |
+| ![Thought](docs/screenshots/chat-thought.png) | ![Tool list](docs/screenshots/chat-tool-list.png) |
 
-| Permissions (two layers) | Chat menu — files & schedules |
+| "Here are the tools on your device" | Permissions — two layers |
 |---|---|
-| ![Permissions](docs/screenshots/permissions.png) | ![Chat menu](docs/screenshots/chat-menu.png) |
-
-| Lively — live voice & camera | Scheduled tasks |
-|---|---|
-| ![Lively](docs/screenshots/lively.png) | ![Scheduled tasks](docs/screenshots/scheduled-tasks.png) |
-
-| Notes & reminders | Settings → Lively |
-|---|---|
-| ![Notes](docs/screenshots/notes.png) | ![Lively settings](docs/screenshots/lively-settings.png) |
-
-| Drawer | Settings |
-|---|---|
-| ![Drawer](docs/screenshots/drawer.png) | ![Settings](docs/screenshots/settings.png) |
+| ![Chat tools](docs/screenshots/chat-tools.png) | ![Permissions](docs/screenshots/permissions.png) |
 
 ---
 
