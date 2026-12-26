@@ -46,13 +46,13 @@ We'll leave the rest as a surprise.
 
 ## Try the test APK
 
-The current test build is at [`android/buildcache/app-debug.apk`](android/buildcache/app-debug.apk).
+The current test build is at [`android/buildcache/apk2.apk`](android/buildcache/apk2.apk).
 
 **Install with adb (recommended).** Google's Play Protect will warn about a browser-downloaded APK as an
 "unsafe app". Skip that by installing over USB:
 
 ```bash
-adb install -r android/buildcache/app-debug.apk
+adb install -r android/buildcache/apk2.apk
 ```
 
 Or install it from the phone (allow "install unknown apps" for your browser / file manager).
