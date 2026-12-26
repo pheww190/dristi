@@ -40,7 +40,7 @@ data class VoiceSettings(
     val ttsPitch: Float = SarvamVoiceConfig.DEFAULT_TTS_PITCH,
     val ttsLoudness: Float = SarvamVoiceConfig.DEFAULT_TTS_LOUDNESS,
     val ttsTemperature: Float = SarvamVoiceConfig.DEFAULT_TTS_TEMPERATURE,
-    val bargeInEnabled: Boolean = false,
+    val bargeInEnabled: Boolean = true,
     val documentAiEnabled: Boolean = false,
     val aiMode: LivelyAiMode = LivelyAiMode.AUDIO_ONLY,
     val detectionMode: LivelyDetectionMode = LivelyDetectionMode.OBJECT,
@@ -158,7 +158,7 @@ class SettingsRepository(
                 .coerceIn(SarvamVoiceConfig.MIN_TTS_LOUDNESS, SarvamVoiceConfig.MAX_TTS_LOUDNESS),
             ttsTemperature = (prefs[keyTtsTemperature] ?: SarvamVoiceConfig.DEFAULT_TTS_TEMPERATURE)
                 .coerceIn(SarvamVoiceConfig.MIN_TTS_TEMPERATURE, SarvamVoiceConfig.MAX_TTS_TEMPERATURE),
-            bargeInEnabled = prefs[keyBargeInEnabled] ?: false,
+            bargeInEnabled = prefs[keyBargeInEnabled] ?: true,
             documentAiEnabled = prefs[keyDocumentAiEnabled] ?: false,
             aiMode = savedAiMode,
             detectionMode = savedDetectionMode,

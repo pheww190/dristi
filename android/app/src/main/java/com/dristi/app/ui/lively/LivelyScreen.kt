@@ -280,6 +280,32 @@ fun LivelyScreen(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
                     }
+                    Surface(
+                        shape = RoundedCornerShape(DristiRadii.Pill),
+                        color = when (uiState.voice.state) {
+                            VoiceSessionState.LISTENING -> MaterialTheme.colorScheme.primary.copy(alpha = 0.90f)
+                            VoiceSessionState.SPEAKING -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.90f)
+                            VoiceSessionState.ERROR -> MaterialTheme.colorScheme.error.copy(alpha = 0.90f)
+                            else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(12.dp),
+                    ) {
+                        Text(
+                            text = stateLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = when (uiState.voice.state) {
+                                VoiceSessionState.LISTENING -> MaterialTheme.colorScheme.onPrimary
+                                VoiceSessionState.SPEAKING -> MaterialTheme.colorScheme.onTertiary
+                                VoiceSessionState.ERROR -> MaterialTheme.colorScheme.onError
+                                else -> MaterialTheme.colorScheme.onSurface
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
                 } else {
                     LivelyVoiceOrb(
                         voiceState = uiState.voice.state,
