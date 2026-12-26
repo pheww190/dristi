@@ -14,7 +14,9 @@ class DristiApp : Application() {
     override fun onCreate() {
         super.onCreate()
         appScope.launch {
+            runCatching { container.toolPermissionStore.applyPhaseCMigrationIfNeeded() }
             runCatching { container.taskScheduler.rescheduleAllEnabled() }
+            runCatching { container.reminderScheduler.rescheduleAllPending() }
         }
     }
 }

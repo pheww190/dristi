@@ -94,6 +94,7 @@ fun AppError.toUserMessage(context: Context): String = when (this) {
         val label = when (access) {
             SpecialAccess.DND -> context.getString(R.string.special_dnd)
             SpecialAccess.NOTIFICATION_LISTENER -> context.getString(R.string.special_notifications)
+            SpecialAccess.WRITE_SETTINGS -> context.getString(R.string.special_write_settings)
             SpecialAccess.NONE -> access.name
         }
         context.getString(R.string.err_special_access, label)

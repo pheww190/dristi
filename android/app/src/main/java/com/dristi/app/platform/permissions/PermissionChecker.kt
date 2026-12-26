@@ -7,11 +7,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.dristi.app.domain.tools.SpecialAccess
 import com.dristi.app.platform.notifications.DristiNotificationListenerService
 
@@ -28,7 +28,7 @@ class PermissionChecker(private val context: Context) {
     }
 
     fun markAsked(permission: String) {
-        prefs.edit().putBoolean(permission, true).apply()
+        prefs.edit { putBoolean(permission, true) }
     }
 
     fun getRuntimeState(permission: String, activity: Activity? = null): PermissionState {
@@ -48,11 +48,12 @@ class PermissionChecker(private val context: Context) {
     }
 
     fun isNotificationListenerEnabled(): Boolean {
-        val flat = Settings.Secure.getString(context.contentResolver, ENABLED_NOTIFICATION_LISTENERS)
-            ?: return false
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         val target = ComponentName(context, DristiNotificationListenerService::class.java)
-        return flat.split(':').any { ComponentName.unflattenFromString(it) == target }
+        return manager.isNotificationListenerAccessGranted(target)
     }
+
+    fun isWriteSettingsGranted(): Boolean = Settings.System.canWrite(context)
 
     fun getSpecialAccessState(access: SpecialAccess): PermissionState = when (access) {
         SpecialAccess.NONE -> PermissionState.Granted
@@ -60,22 +61,19 @@ class PermissionChecker(private val context: Context) {
         SpecialAccess.NOTIFICATION_LISTENER -> {
             if (isNotificationListenerEnabled()) PermissionState.Granted else PermissionState.Denied
         }
+        SpecialAccess.WRITE_SETTINGS -> if (isWriteSettingsGranted()) PermissionState.Granted else PermissionState.Denied
     }
 
     fun buildSpecialAccessIntent(access: SpecialAccess): Intent? = when (access) {
         SpecialAccess.NONE -> null
-        SpecialAccess.DND -> Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
-        SpecialAccess.NOTIFICATION_LISTENER -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-    }?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+        SpecialAccess.DND -> SettingsIntentFactory.buildDndAccessIntent(context)
+        SpecialAccess.NOTIFICATION_LISTENER -> SettingsIntentFactory.buildNotificationListenerIntent(context)
+        SpecialAccess.WRITE_SETTINGS -> SettingsIntentFactory.buildWriteSettingsIntent(context)
+    }
 
-    fun buildAppSettingsIntent(): Intent =
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-            data = Uri.fromParts("package", context.packageName, null)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
+    fun buildAppSettingsIntent(): Intent = SettingsIntentFactory.buildAppDetailsIntent(context)
 
     companion object {
         private const val PREFS_NAME = "dristi_permission_history"
-        private const val ENABLED_NOTIFICATION_LISTENERS = "enabled_notification_listeners"
     }
 }

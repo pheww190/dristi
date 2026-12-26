@@ -11,9 +11,15 @@ import com.dristi.app.data.settings.ToolPermissionStore
 import com.dristi.app.domain.scheduler.OfflineToolAllowlist
 import com.dristi.app.domain.scheduler.ScheduleCalculator
 import com.dristi.app.domain.scheduler.ScheduleSpec
+import android.Manifest
+import android.content.Intent
 import com.dristi.app.domain.tools.Tool
 import com.dristi.app.domain.tools.ToolRegistry
+import com.dristi.app.platform.calendar.CalendarEventItem
+import com.dristi.app.platform.calendar.CalendarHelper
+import com.dristi.app.platform.permissions.PermissionChecker
 import com.dristi.app.platform.scheduler.TaskScheduler
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +29,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -37,6 +44,8 @@ data class ScheduledTasksUiState(
     val offlineTasks: List<OfflineTaskEntity> = emptyList(),
     val offlineToolOptions: List<OfflineToolOption> = emptyList(),
     val selectedTaskRuns: List<TaskRunEntity> = emptyList(),
+    val hasCalendarPermission: Boolean = false,
+    val upcomingEvents: List<CalendarEventItem> = emptyList(),
     val formError: String? = null,
 )
 
@@ -46,6 +55,8 @@ class ScheduledTasksViewModel(
     private val taskScheduler: TaskScheduler,
     private val toolRegistry: ToolRegistry,
     private val toolPermissionStore: ToolPermissionStore,
+    private val calendarHelper: CalendarHelper? = null,
+    private val permissionChecker: PermissionChecker? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ScheduledTasksUiState())
@@ -86,7 +97,28 @@ class ScheduledTasksViewModel(
                     _uiState.update { it.copy(selectedTaskRuns = runs) }
                 }
         }
+        refreshUpcomingEvents()
     }
+
+    fun refreshUpcomingEvents() {
+        val helper = calendarHelper ?: return
+        val granted = permissionChecker?.isRuntimeGranted(Manifest.permission.READ_CALENDAR) == true
+        if (!granted) {
+            _uiState.update { it.copy(hasCalendarPermission = false, upcomingEvents = emptyList()) }
+            return
+        }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val weekMs = 7L * 24L * 60L * 60L * 1000L
+            val events = withContext(Dispatchers.IO) {
+                runCatching { helper.listEvents(now, now + weekMs, limit = 10) }.getOrDefault(emptyList())
+            }
+            _uiState.update { it.copy(hasCalendarPermission = true, upcomingEvents = events) }
+        }
+    }
+
+    fun buildOpenEventIntent(event: CalendarEventItem): Intent? =
+        calendarHelper?.buildOpenEventIntent(event.id, event.startMs, event.endMs)
 
     fun selectTaskForDetail(taskId: String?) {
         selectedRunTaskId.value = taskId
@@ -225,6 +257,8 @@ class ScheduledTasksViewModel(
         private val taskScheduler: TaskScheduler,
         private val toolRegistry: ToolRegistry,
         private val toolPermissionStore: ToolPermissionStore,
+        private val calendarHelper: CalendarHelper? = null,
+        private val permissionChecker: PermissionChecker? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -233,6 +267,8 @@ class ScheduledTasksViewModel(
                 taskScheduler = taskScheduler,
                 toolRegistry = toolRegistry,
                 toolPermissionStore = toolPermissionStore,
+                calendarHelper = calendarHelper,
+                permissionChecker = permissionChecker,
             ) as T
     }
 }

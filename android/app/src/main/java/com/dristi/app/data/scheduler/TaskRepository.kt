@@ -97,6 +97,8 @@ class TaskRepository(
         success: Boolean,
         result: String? = null,
         error: String? = null,
+        reasoning: String? = null,
+        toolTraceJson: String? = null,
     ): ScheduledTaskEntity? {
         val now = clock()
         val task = dao.getScheduledTask(id) ?: return null
@@ -110,6 +112,8 @@ class TaskRepository(
             lastStatus = if (success) TaskStatus.SUCCESS.name else TaskStatus.FAILED.name,
             lastResult = if (success) result else task.lastResult,
             lastError = if (success) null else error,
+            lastReasoning = reasoning ?: task.lastReasoning,
+            lastToolTraceJson = toolTraceJson ?: task.lastToolTraceJson,
         )
         dao.updateScheduledTask(updated)
         dao.insertRun(
@@ -122,6 +126,8 @@ class TaskRepository(
                 status = updated.lastStatus,
                 output = result,
                 error = error,
+                reasoning = reasoning,
+                toolTraceJson = toolTraceJson,
             ),
         )
         return updated

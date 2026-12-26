@@ -367,6 +367,9 @@ class VoiceSessionManager(
                 activeTurnId = turnId,
                 assistantFullText = "",
                 assistantSpokenProgress = 0f,
+                activeToolName = null,
+                assistantReasoning = null,
+                toolCalls = emptyList(),
             )
         }
 
@@ -383,18 +386,62 @@ class VoiceSessionManager(
                 voiceChatService.send(history).collect { event ->
                     if (!isCurrentTurn(turnId)) return@collect
                     when (event) {
+                        is ChatEvent.Thinking -> {
+                            replyReasoning = (replyReasoning.orEmpty() + event.text).takeIf { it.isNotBlank() }
+                            _state.update { it.copy(assistantReasoning = replyReasoning) }
+                        }
+                        is ChatEvent.ToolCallStarted -> {
+                            val running = com.dristi.app.data.chat.ToolCallRecord(
+                                id = event.callId,
+                                callId = event.callId,
+                                toolName = event.toolName,
+                                argumentsJson = event.argumentsJson,
+                                resultText = "",
+                                status = com.dristi.app.data.chat.ToolCallStatus.RUNNING,
+                                orderIndex = replyToolCalls.size,
+                            )
+                            replyToolCalls = replyToolCalls.filterNot { it.callId == event.callId } + running
+                            _state.update {
+                                it.copy(
+                                    activeToolName = event.toolName,
+                                    toolCalls = replyToolCalls,
+                                )
+                            }
+                        }
                         is ChatEvent.ToolCallCompleted -> {
-                            replyToolCalls = replyToolCalls + event.record
+                            replyToolCalls = replyToolCalls.filterNot { it.callId == event.record.callId } + event.record
+                            _state.update {
+                                it.copy(
+                                    activeToolName = null,
+                                    toolCalls = replyToolCalls,
+                                )
+                            }
                         }
                         is ChatEvent.Completed -> {
                             replyText = event.text
-                            replyReasoning = event.reasoning
+                            replyReasoning = event.reasoning ?: replyReasoning
                             if (event.toolCalls.isNotEmpty()) {
                                 replyToolCalls = event.toolCalls
+                            }
+                            _state.update {
+                                it.copy(
+                                    activeToolName = null,
+                                    assistantReasoning = replyReasoning,
+                                    toolCalls = replyToolCalls,
+                                )
                             }
                         }
                         is ChatEvent.Failed -> {
                             llmError = event.error
+                            if (!event.reasoning.isNullOrBlank()) replyReasoning = event.reasoning
+                            if (event.toolCalls.isNotEmpty()) replyToolCalls = event.toolCalls
+                            _state.update {
+                                it.copy(
+                                    activeToolName = null,
+                                    assistantReasoning = replyReasoning,
+                                    toolCalls = replyToolCalls,
+                                )
+                            }
                         }
                         else -> Unit
                     }

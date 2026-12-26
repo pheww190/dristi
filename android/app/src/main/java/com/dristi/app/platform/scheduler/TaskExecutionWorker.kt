@@ -21,6 +21,8 @@ import com.dristi.app.core.log.Log
 import com.dristi.app.data.chat.ChatMessage
 import com.dristi.app.data.chat.MessageStatus
 import com.dristi.app.data.chat.Role
+import com.dristi.app.data.chat.ToolCallRecord
+import com.dristi.app.data.chat.ToolTraceJson
 import com.dristi.app.domain.chat.ChatEvent
 import com.dristi.app.domain.scheduler.OfflineToolAllowlist
 import com.dristi.app.domain.scheduler.TaskType
@@ -77,18 +79,36 @@ class TaskExecutionWorker(
         )
 
         var replyText: String? = null
+        var replyReasoning: String? = null
+        var replyToolCalls: List<ToolCallRecord> = emptyList()
         var failureError: AppError? = null
 
         val completedInTime = withTimeoutOrNull(MAX_AI_RUNTIME_MS) {
             container.agentChatService.send(prompt).collect { event ->
                 when (event) {
-                    is ChatEvent.Completed -> replyText = event.text
-                    is ChatEvent.Failed -> failureError = event.error
+                    is ChatEvent.Thinking -> {
+                        replyReasoning = (replyReasoning.orEmpty() + event.text).takeIf { it.isNotBlank() }
+                    }
+                    is ChatEvent.ToolCallCompleted -> {
+                        replyToolCalls = replyToolCalls + event.record
+                    }
+                    is ChatEvent.Completed -> {
+                        replyText = event.text
+                        if (!event.reasoning.isNullOrBlank()) replyReasoning = event.reasoning
+                        if (event.toolCalls.isNotEmpty()) replyToolCalls = event.toolCalls
+                    }
+                    is ChatEvent.Failed -> {
+                        failureError = event.error
+                        if (!event.reasoning.isNullOrBlank()) replyReasoning = event.reasoning
+                        if (event.toolCalls.isNotEmpty()) replyToolCalls = event.toolCalls
+                    }
                     else -> Unit
                 }
             }
             true
         } ?: false
+
+        val traceJson = ToolTraceJson.encode(replyToolCalls).takeIf { replyToolCalls.isNotEmpty() }
 
         if (!completedInTime) {
             val errMsg = "Task timed out after 2 minutes"
@@ -97,6 +117,8 @@ class TaskExecutionWorker(
                 runId = runId,
                 success = false,
                 error = errMsg,
+                reasoning = replyReasoning,
+                toolTraceJson = traceJson,
             )
             if (updated != null && updated.enabled && !manualRun) {
                 container.taskScheduler.scheduleAiTask(updated)
@@ -112,6 +134,8 @@ class TaskExecutionWorker(
                 runId = runId,
                 success = false,
                 error = errMsg,
+                reasoning = replyReasoning,
+                toolTraceJson = traceJson,
             )
             if (err is AppError.NetworkUnavailable && runAttemptCount < MAX_RETRIES) {
                 return Result.retry()
@@ -129,6 +153,8 @@ class TaskExecutionWorker(
             runId = runId,
             success = true,
             result = finalOutput,
+            reasoning = replyReasoning,
+            toolTraceJson = traceJson,
         )
         if (updated != null && updated.enabled && !manualRun) {
             container.taskScheduler.scheduleAiTask(updated)

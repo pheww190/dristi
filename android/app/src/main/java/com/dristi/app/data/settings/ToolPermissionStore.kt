@@ -21,27 +21,49 @@ class ToolPermissionStore(
     private val context: Context,
 ) : ToolPermissionGate {
     private val keySeeded = booleanPreferencesKey("seeded")
+    private val keyPhaseCMigrated = booleanPreferencesKey("phase_c_defaults_v1")
     private val keyEnabledIds = stringSetPreferencesKey("enabled_ids")
 
     val enabledIds: Flow<Set<String>> = context.toolPermissionsDataStore.data.map { prefs ->
-        if (prefs[keySeeded] == true) {
+        val base = if (prefs[keySeeded] == true) {
             prefs[keyEnabledIds].orEmpty()
         } else {
             ToolPermissions.defaultEnabledIds()
+        }
+        if (prefs[keyPhaseCMigrated] == true) {
+            base
+        } else {
+            base + ToolPermissions.phaseCDefaultOnIds
         }
     }
 
     override suspend fun isEnabled(permissionId: String): Boolean =
         permissionId in enabledIds.first()
 
-    suspend fun setEnabled(permissionId: String, enabled: Boolean) {
+    suspend fun applyPhaseCMigrationIfNeeded() {
         context.toolPermissionsDataStore.edit { prefs ->
+            if (prefs[keyPhaseCMigrated] == true) return@edit
             val current = if (prefs[keySeeded] == true) {
                 prefs[keyEnabledIds].orEmpty()
             } else {
                 ToolPermissions.defaultEnabledIds()
             }
             prefs[keySeeded] = true
+            prefs[keyPhaseCMigrated] = true
+            prefs[keyEnabledIds] = current + ToolPermissions.phaseCDefaultOnIds
+        }
+    }
+
+    suspend fun setEnabled(permissionId: String, enabled: Boolean) {
+        context.toolPermissionsDataStore.edit { prefs ->
+            val current = if (prefs[keySeeded] == true) {
+                val raw = prefs[keyEnabledIds].orEmpty()
+                if (prefs[keyPhaseCMigrated] == true) raw else raw + ToolPermissions.phaseCDefaultOnIds
+            } else {
+                ToolPermissions.defaultEnabledIds()
+            }
+            prefs[keySeeded] = true
+            prefs[keyPhaseCMigrated] = true
             prefs[keyEnabledIds] = if (enabled) current + permissionId else current - permissionId
         }
     }

@@ -1,6 +1,7 @@
 package com.dristi.app.domain.voice
 
 import com.dristi.app.core.error.AppError
+import com.dristi.app.data.chat.ToolCallRecord
 import com.dristi.app.data.voice.VoiceOutputMode
 
 enum class VoiceSessionState {
@@ -28,6 +29,9 @@ data class VoiceSessionSnapshot(
     val activeTurnId: Long = 0L,
     val assistantFullText: String = "",
     val assistantSpokenProgress: Float = 0f,
+    val activeToolName: String? = null,
+    val assistantReasoning: String? = null,
+    val toolCalls: List<ToolCallRecord> = emptyList(),
 )
 
 /**

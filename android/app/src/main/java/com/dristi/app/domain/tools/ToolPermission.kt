@@ -6,6 +6,8 @@ import com.dristi.app.R
 enum class PermissionCategory(val labelRes: Int) {
     NOTIFICATIONS(R.string.perm_category_notifications),
     CLOCK(R.string.perm_category_clock),
+    NOTES(R.string.perm_category_notes),
+    CALENDAR(R.string.perm_category_calendar),
     SYSTEM(R.string.perm_category_system),
     CONTACTS(R.string.perm_category_contacts),
 }
@@ -35,10 +37,20 @@ object ToolPermissions {
 
     const val CLOCK_ALARMS = "clock.alarms"
     const val CLOCK_TIMERS = "clock.timers"
+    const val CLOCK_REMINDERS = "clock.reminders"
+
+    const val NOTES_MANAGE = "notes.manage"
+
+    const val CALENDAR_READ = "calendar.read"
+    const val CALENDAR_WRITE = "calendar.write"
 
     const val SYSTEM_DND = "system.dnd"
     const val SYSTEM_VOLUME = "system.volume"
     const val SYSTEM_SETTINGS = "system.settings"
+    const val SYSTEM_FLASHLIGHT = "system.flashlight"
+    const val SYSTEM_RINGER = "system.ringer"
+    const val SYSTEM_DISPLAY = "system.display"
+    const val SYSTEM_STATUS = "system.status"
 
     const val CONTACTS_READ = "contacts.read"
     const val CALL_LOG_READ = "call_log.read"
@@ -50,8 +62,15 @@ object ToolPermissions {
 
     const val DOCUMENTS_READ = "documents.read"
 
+    /** Permissions enabled by one-time Phase C defaults migration for already-seeded stores. */
+    val phaseCDefaultOnIds: Set<String> = setOf(
+        SYSTEM_DND,
+        CALL_LOG_READ,
+        SMS_READ,
+    )
+
     val all: List<ToolPermission> = listOf(
-        // Notifications (visible as Layer 2 toggles)
+        // Notifications
         ToolPermission(
             id = NOTIFICATIONS_SEND,
             category = PermissionCategory.NOTIFICATIONS,
@@ -68,7 +87,7 @@ object ToolPermissions {
             specialAccess = SpecialAccess.NOTIFICATION_LISTENER,
             defaultOn = false,
         ),
-        // Clock (non-invasive — default ON)
+        // Clock
         ToolPermission(
             id = CLOCK_ALARMS,
             category = PermissionCategory.CLOCK,
@@ -85,14 +104,47 @@ object ToolPermissions {
             androidPermission = "com.android.alarm.permission.SET_ALARM",
             defaultOn = true,
         ),
-        // System (default OFF)
+        ToolPermission(
+            id = CLOCK_REMINDERS,
+            category = PermissionCategory.CLOCK,
+            titleRes = R.string.perm_tool_clock_reminders_title,
+            descriptionRes = R.string.perm_tool_clock_reminders_desc,
+            androidPermission = Manifest.permission.POST_NOTIFICATIONS,
+            defaultOn = false,
+        ),
+        // Notes
+        ToolPermission(
+            id = NOTES_MANAGE,
+            category = PermissionCategory.NOTES,
+            titleRes = R.string.perm_tool_notes_manage_title,
+            descriptionRes = R.string.perm_tool_notes_manage_desc,
+            defaultOn = false,
+        ),
+        // Calendar
+        ToolPermission(
+            id = CALENDAR_READ,
+            category = PermissionCategory.CALENDAR,
+            titleRes = R.string.perm_tool_calendar_read_title,
+            descriptionRes = R.string.perm_tool_calendar_read_desc,
+            androidPermission = Manifest.permission.READ_CALENDAR,
+            defaultOn = false,
+        ),
+        ToolPermission(
+            id = CALENDAR_WRITE,
+            category = PermissionCategory.CALENDAR,
+            titleRes = R.string.perm_tool_calendar_write_title,
+            descriptionRes = R.string.perm_tool_calendar_write_desc,
+            androidPermission = Manifest.permission.WRITE_CALENDAR,
+            defaultOn = false,
+        ),
+        // System
         ToolPermission(
             id = SYSTEM_DND,
             category = PermissionCategory.SYSTEM,
             titleRes = R.string.perm_tool_system_dnd_title,
             descriptionRes = R.string.perm_tool_system_dnd_desc,
             specialAccess = SpecialAccess.DND,
-            defaultOn = false,
+            defaultOn = true,
         ),
         ToolPermission(
             id = SYSTEM_VOLUME,
@@ -108,7 +160,37 @@ object ToolPermissions {
             descriptionRes = R.string.perm_tool_system_settings_desc,
             defaultOn = false,
         ),
-        // Contacts & Communication (default OFF)
+        ToolPermission(
+            id = SYSTEM_FLASHLIGHT,
+            category = PermissionCategory.SYSTEM,
+            titleRes = R.string.perm_tool_system_flashlight_title,
+            descriptionRes = R.string.perm_tool_system_flashlight_desc,
+            defaultOn = false,
+        ),
+        ToolPermission(
+            id = SYSTEM_RINGER,
+            category = PermissionCategory.SYSTEM,
+            titleRes = R.string.perm_tool_system_ringer_title,
+            descriptionRes = R.string.perm_tool_system_ringer_desc,
+            specialAccess = SpecialAccess.DND,
+            defaultOn = false,
+        ),
+        ToolPermission(
+            id = SYSTEM_DISPLAY,
+            category = PermissionCategory.SYSTEM,
+            titleRes = R.string.perm_tool_system_display_title,
+            descriptionRes = R.string.perm_tool_system_display_desc,
+            specialAccess = SpecialAccess.WRITE_SETTINGS,
+            defaultOn = false,
+        ),
+        ToolPermission(
+            id = SYSTEM_STATUS,
+            category = PermissionCategory.SYSTEM,
+            titleRes = R.string.perm_tool_system_status_title,
+            descriptionRes = R.string.perm_tool_system_status_desc,
+            defaultOn = false,
+        ),
+        // Contacts & Communication
         ToolPermission(
             id = CONTACTS_READ,
             category = PermissionCategory.CONTACTS,
@@ -123,7 +205,7 @@ object ToolPermissions {
             titleRes = R.string.perm_tool_call_log_read_title,
             descriptionRes = R.string.perm_tool_call_log_read_desc,
             androidPermission = Manifest.permission.READ_CALL_LOG,
-            defaultOn = false,
+            defaultOn = true,
         ),
         ToolPermission(
             id = SMS_READ,
@@ -131,7 +213,7 @@ object ToolPermissions {
             titleRes = R.string.perm_tool_sms_read_title,
             descriptionRes = R.string.perm_tool_sms_read_desc,
             androidPermission = Manifest.permission.READ_SMS,
-            defaultOn = false,
+            defaultOn = true,
         ),
         ToolPermission(
             id = SMS_SEND,
@@ -141,7 +223,7 @@ object ToolPermissions {
             androidPermission = Manifest.permission.SEND_SMS,
             defaultOn = false,
         ),
-        // Automation & Documents (default OFF)
+        // Automation & Documents
         ToolPermission(
             id = SCHEDULER_MANAGE,
             category = PermissionCategory.SYSTEM,
@@ -188,12 +270,33 @@ object ToolPermissions {
             descriptionRes = R.string.perm_os_set_alarm_desc,
             permission = "com.android.alarm.permission.SET_ALARM",
         ),
+        // Calendar
+        AndroidPermissionSpec(
+            category = PermissionCategory.CALENDAR,
+            titleRes = R.string.perm_os_read_calendar_title,
+            descriptionRes = R.string.perm_os_read_calendar_desc,
+            permission = Manifest.permission.READ_CALENDAR,
+            requiresRuntimePrompt = true,
+        ),
+        AndroidPermissionSpec(
+            category = PermissionCategory.CALENDAR,
+            titleRes = R.string.perm_os_write_calendar_title,
+            descriptionRes = R.string.perm_os_write_calendar_desc,
+            permission = Manifest.permission.WRITE_CALENDAR,
+            requiresRuntimePrompt = true,
+        ),
         // System
         AndroidPermissionSpec(
             category = PermissionCategory.SYSTEM,
             titleRes = R.string.perm_os_dnd_title,
             descriptionRes = R.string.perm_os_dnd_desc,
             specialAccess = SpecialAccess.DND,
+        ),
+        AndroidPermissionSpec(
+            category = PermissionCategory.SYSTEM,
+            titleRes = R.string.perm_os_write_settings_title,
+            descriptionRes = R.string.perm_os_write_settings_desc,
+            specialAccess = SpecialAccess.WRITE_SETTINGS,
         ),
         AndroidPermissionSpec(
             category = PermissionCategory.SYSTEM,

@@ -13,6 +13,7 @@ enum class MessageStatus {
 }
 
 enum class ToolCallStatus {
+    RUNNING,
     SUCCESS,
     PERMISSION_DENIED,
     FAILED,

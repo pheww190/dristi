@@ -64,15 +64,23 @@ fun ToolTraceDropdown(
         label = "trace_chevron",
     )
 
-    val hasIssue = toolCalls.any { it.status != ToolCallStatus.SUCCESS }
+    val hasIssue = toolCalls.any {
+        it.status == ToolCallStatus.FAILED || it.status == ToolCallStatus.PERMISSION_DENIED
+    }
+    val hasRunning = hasActiveTool || toolCalls.any { it.status == ToolCallStatus.RUNNING }
+    val statusGlyph = when {
+        hasRunning -> "…"
+        hasIssue -> "✗"
+        else -> "✓"
+    }
 
     val summaryText = when {
         hasActiveTool -> stringResource(R.string.trace_running_tool, activeToolName.orEmpty())
-        hasReasoning && toolCalls.size == 1 -> stringResource(R.string.trace_thought_and_tools_one)
-        hasReasoning && toolCalls.size > 1 -> stringResource(R.string.trace_thought_and_tools_many, toolCalls.size)
+        hasReasoning && toolCalls.size == 1 -> stringResource(R.string.trace_thought_and_tools_one_summary, statusGlyph)
+        hasReasoning && toolCalls.size > 1 -> stringResource(R.string.trace_thought_and_tools_summary, toolCalls.size, statusGlyph)
         hasReasoning -> stringResource(R.string.trace_thought_only)
-        toolCalls.size == 1 -> stringResource(R.string.trace_tools_one)
-        else -> stringResource(R.string.trace_tools_many, toolCalls.size)
+        toolCalls.size == 1 -> stringResource(R.string.trace_tools_one_summary, statusGlyph)
+        else -> stringResource(R.string.trace_tools_summary, toolCalls.size, statusGlyph)
     }
 
     Surface(
@@ -174,6 +182,11 @@ fun ToolTraceDropdown(
 @Composable
 private fun ToolCallEntry(record: ToolCallRecord) {
     val (statusRes, statusContainer, statusContent) = when (record.status) {
+        ToolCallStatus.RUNNING -> Triple(
+            R.string.trace_status_running,
+            MaterialTheme.colorScheme.secondaryContainer,
+            MaterialTheme.colorScheme.onSecondaryContainer,
+        )
         ToolCallStatus.SUCCESS -> Triple(
             R.string.trace_status_success,
             MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -260,6 +273,12 @@ private fun ToolCallEntry(record: ToolCallRecord) {
             }
 
             if (record.resultText.isNotBlank()) {
+                val truncated = record.resultText.length > MAX_TRACE_RESULT_CHARS
+                val displayResult = if (truncated) {
+                    record.resultText.take(MAX_TRACE_RESULT_CHARS) + stringResource(R.string.trace_truncated_suffix)
+                } else {
+                    record.resultText
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
@@ -268,9 +287,9 @@ private fun ToolCallEntry(record: ToolCallRecord) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = record.resultText,
+                        text = displayResult,
                         style = monoStyle.copy(
-                            color = if (record.status == ToolCallStatus.SUCCESS) {
+                            color = if (record.status == ToolCallStatus.SUCCESS || record.status == ToolCallStatus.RUNNING) {
                                 MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
                             } else {
                                 MaterialTheme.colorScheme.error
@@ -282,6 +301,8 @@ private fun ToolCallEntry(record: ToolCallRecord) {
         }
     }
 }
+
+private const val MAX_TRACE_RESULT_CHARS = 600
 
 private fun formatJsonSafely(raw: String): String {
     val trimmed = raw.trim()

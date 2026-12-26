@@ -69,6 +69,7 @@ import com.dristi.app.domain.voice.SpeechTextSync
 import com.dristi.app.domain.voice.VoiceSessionState
 import com.dristi.app.platform.audio.BackCameraPreview
 import com.dristi.app.ui.components.ErrorBanner
+import com.dristi.app.ui.components.ToolTraceDropdown
 import com.dristi.app.ui.theme.DristiRadii
 
 @Composable
@@ -322,6 +323,9 @@ fun LivelyScreen(
                         uiState.voice.partialTranscript.isNotBlank() ||
                             !uiState.recentUserTranscript.isNullOrBlank() ||
                             !uiState.recentAssistantReply.isNullOrBlank() ||
+                            !uiState.voice.activeToolName.isNullOrBlank() ||
+                            uiState.voice.toolCalls.isNotEmpty() ||
+                            !uiState.voice.assistantReasoning.isNullOrBlank() ||
                             uiState.voice.state == VoiceSessionState.ERROR
                         ),
                     modifier = Modifier
@@ -379,6 +383,18 @@ fun LivelyScreen(
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 3,
                                     overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (
+                                !uiState.voice.assistantReasoning.isNullOrBlank() ||
+                                uiState.voice.toolCalls.isNotEmpty() ||
+                                !uiState.voice.activeToolName.isNullOrBlank()
+                            ) {
+                                ToolTraceDropdown(
+                                    reasoning = uiState.voice.assistantReasoning,
+                                    toolCalls = uiState.voice.toolCalls,
+                                    activeToolName = uiState.voice.activeToolName,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                             if (fullAssistantText.isNotBlank()) {

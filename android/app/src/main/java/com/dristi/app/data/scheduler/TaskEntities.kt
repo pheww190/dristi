@@ -28,6 +28,8 @@ data class ScheduledTaskEntity(
     val lastStatus: String = TaskStatus.PENDING.name,
     val lastResult: String? = null,
     val lastError: String? = null,
+    val lastReasoning: String? = null,
+    val lastToolTraceJson: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
 ) {
     fun scheduleSpec(): ScheduleSpec = ScheduleSpec(
@@ -90,4 +92,6 @@ data class TaskRunEntity(
     val status: String,
     val output: String? = null,
     val error: String? = null,
+    val reasoning: String? = null,
+    val toolTraceJson: String? = null,
 )

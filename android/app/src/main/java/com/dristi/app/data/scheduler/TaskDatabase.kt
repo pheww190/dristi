@@ -11,7 +11,7 @@ import androidx.room.RoomDatabase
         OfflineTaskEntity::class,
         TaskRunEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class TaskDatabase : RoomDatabase() {
