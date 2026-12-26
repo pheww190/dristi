@@ -8,7 +8,7 @@ You give it a key. It gives you a phone that listens.
 
 **Website:** [anandk2662.github.io/dristi](https://anandk2662.github.io/dristi/)
 
-> **Status: early preview.** The APK in this repo is a test build. Live voice chat is coming.
+> **Status: early preview.** The APK in this repo is a test build.
 
 ## What is Dristi?
 
@@ -18,13 +18,18 @@ You give it a key. It gives you a phone that listens.
 - **You decide what it may do.** Fine-grained permissions, and nothing runs without your consent.
 - **A thinking assistant.** You can watch it reason, and see every tool call it makes.
 
+## What's here
+
+- [x] **Live chat** — talk to it, it talks back
+- [x] **Lively** — camera and mic
+- [x] **Scheduled tasks** — runs on its own
+- [x] **Offline tasks** — no network needed
+- [x] **Documents** — read, extract, answer
+
 ## What's coming
 
-- [ ] **Live chat** — talk to it, it talks back *(next)*
-- [ ] **Lively** — camera and mic
-- [ ] **Scheduled tasks** — runs on its own
-- [ ] **Offline tasks** — no network needed
-- [ ] **Documents** — read, extract, answer
+- [ ] **Notes & reminders** — with timed notifications
+- [ ] **Calendar events** — read and create
 - [ ] **Isolated shell container** — maybe
 
 We'll leave the rest as a surprise.
@@ -69,7 +74,7 @@ Notes:
 
 - Kotlin + Jetpack Compose (Material 3), single `:app` module
 - Room (chat history) · DataStore (settings, tool permissions) · Ktor (chat completions)
-- Model: `sarvam-105b` via the Sarvam OpenAI-compatible endpoint
+- Models: `sarvam-105b` (chat) · `saaras:v4` (speech in) · `bulbul:v4-flash` / `bulbul:v3` (speech out) · `sarvam-vision-v1` (Document AI), via the Sarvam API
 - No backend. Your key talks to Sarvam directly.
 
 ## Privacy
