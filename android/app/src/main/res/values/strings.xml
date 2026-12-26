@@ -55,6 +55,7 @@
     <string name="drawer_nav_permissions">Permissions</string>
     <string name="drawer_nav_scheduled">Scheduled Tasks</string>
     <string name="drawer_nav_lively">Lively</string>
+    <string name="drawer_nav_documents">Documents</string>
     <string name="history_section_today">Today</string>
     <string name="history_section_last_7_days">Last 7 Days</string>
     <string name="history_section_older">Older</string>
@@ -131,6 +132,12 @@
     <string name="perm_tool_sms_read_desc">Allow Dristi to read text messages</string>
     <string name="perm_tool_sms_send_title">Send SMS</string>
     <string name="perm_tool_sms_send_desc">Allow Dristi to send text messages</string>
+    <string name="perm_tool_scheduler_manage_title">Manage AI tasks</string>
+    <string name="perm_tool_scheduler_manage_desc">Allow background agents to create, list, run, or delete AI scheduled tasks</string>
+    <string name="perm_tool_scheduler_offline_title">Manage offline tasks</string>
+    <string name="perm_tool_scheduler_offline_desc">Allow background agents to create, list, run, or delete offline device tasks</string>
+    <string name="perm_tool_documents_read_title">Read documents</string>
+    <string name="perm_tool_documents_read_desc">Allow background agents to list, read, and extract fields from saved documents</string>
 
     <string name="special_dnd">Do Not Disturb access</string>
     <string name="special_notifications">Notification access</string>
@@ -159,8 +166,39 @@
 
     <!-- Scheduled Tasks screen -->
     <string name="scheduled_title">Scheduled Tasks</string>
+    <string name="scheduled_tab_ai">AI tasks</string>
+    <string name="scheduled_tab_offline">Offline tasks</string>
+    <string name="scheduled_new_task">New task</string>
     <string name="scheduled_empty_title">No scheduled tasks</string>
     <string name="scheduled_empty_subtitle">Recurring prompts and automated routines will appear here.</string>
+    <string name="scheduled_offline_empty_title">No offline tasks</string>
+    <string name="scheduled_offline_empty_subtitle">Schedule device actions that run locally without network or AI.</string>
+    <string name="scheduled_offline_badge">Offline</string>
+    <string name="scheduled_action_run_now">Run now</string>
+    <string name="scheduled_action_edit">Edit</string>
+    <string name="scheduled_notification_channel_name">Scheduled tasks</string>
+    <string name="scheduled_notification_channel_desc">Results and alerts from scheduled AI and offline tasks.</string>
+
+    <!-- Documents screen -->
+    <string name="documents_title">Documents</string>
+    <string name="documents_upload">Upload document</string>
+    <string name="documents_empty_title">No documents yet</string>
+    <string name="documents_empty_subtitle">Pick a photo, image, or PDF to parse into text and ask questions in chat.</string>
+    <string name="documents_ask_in_chat">Ask about this document</string>
+    <string name="documents_extract_fields">Extract fields</string>
+    <string name="documents_extract_title">Extract structured fields</string>
+    <string name="documents_extract_schema_label">JSON Schema</string>
+    <string name="documents_extract_run">Extract</string>
+    <string name="documents_attached_prefix">Attached:</string>
+    <string name="documents_cd_remove_attachment">Remove attached document</string>
+    <string name="documents_pages_count">%1$d pages</string>
+    <string name="documents_extracted_section">Extracted JSON</string>
+    <string name="documents_parsed_section">Parsed text</string>
+    <string name="documents_status_pending">Pending</string>
+    <string name="documents_status_uploading">Uploading…</string>
+    <string name="documents_status_processing">Processing…</string>
+    <string name="documents_status_done">Ready</string>
+    <string name="documents_status_failed">Failed</string>
 
     <!-- Settings screen -->
     <string name="settings_title">Settings</string>

@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -79,6 +80,7 @@ fun PermissionsScreen(
     onBackClick: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val activity = context as? Activity
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -154,8 +156,8 @@ fun PermissionsScreen(
         val categoryMatches = query.isEmpty() || categoryLabel.contains(query, ignoreCase = true)
         val items = ToolPermissions.androidPermissionsFor(category).filter { spec ->
             categoryMatches ||
-                context.getString(spec.titleRes).contains(query, ignoreCase = true) ||
-                context.getString(spec.descriptionRes).contains(query, ignoreCase = true)
+                resources.getString(spec.titleRes).contains(query, ignoreCase = true) ||
+                resources.getString(spec.descriptionRes).contains(query, ignoreCase = true)
         }
         if (items.isEmpty()) null else Triple(category, categoryLabel, items)
     }
@@ -167,8 +169,8 @@ fun PermissionsScreen(
             val categoryMatches = query.isEmpty() || categoryLabel.contains(query, ignoreCase = true)
             val items = ToolPermissions.toolPermissionsFor(category).filter { tool ->
                 categoryMatches ||
-                    context.getString(tool.titleRes).contains(query, ignoreCase = true) ||
-                    context.getString(tool.descriptionRes).contains(query, ignoreCase = true)
+                    resources.getString(tool.titleRes).contains(query, ignoreCase = true) ||
+                    resources.getString(tool.descriptionRes).contains(query, ignoreCase = true)
             }
             if (items.isEmpty()) null else Triple(category, categoryLabel, items)
         }
@@ -530,7 +532,7 @@ private fun AndroidPermissionToggleRow(
     isAutoGranted: Boolean,
     onToggle: () -> Unit,
 ) {
-    val isGranted = state == PermissionState.Granted
+    val isGranted = state == PermissionState.Granted || isAutoGranted
     val statusText = when {
         isAutoGranted -> stringResource(R.string.permissions_status_always_allowed)
         isGranted -> stringResource(R.string.permissions_status_granted)
@@ -643,6 +645,7 @@ private fun osSpecState(
     activity: Activity?,
 ): PermissionState = when {
     spec.specialAccess != SpecialAccess.NONE -> permissionChecker.getSpecialAccessState(spec.specialAccess)
+    !spec.requiresRuntimePrompt -> PermissionState.Granted
     spec.permission == Manifest.permission.POST_NOTIFICATIONS &&
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> PermissionState.Granted
     spec.permission != null -> permissionChecker.getRuntimeState(spec.permission, activity)

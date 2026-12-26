@@ -731,4 +731,60 @@ class VoiceSessionManagerTest {
         streamGate.complete(Unit)
         manager.stop()
     }
+
+    @Test
+    fun `stt audio seconds are flushed from streamed bytes on stop without double counting`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val stt = FakeSttSession()
+        val reported = mutableListOf<Double>()
+        var capturedOnChunk: (suspend (ByteArray) -> Unit)? = null
+
+        val capture = object : AudioCaptureController {
+            override var isCapturing: Boolean = false
+            override fun setMuted(muted: Boolean) = Unit
+            override fun start(
+                scope: CoroutineScope,
+                useEchoCancellation: Boolean,
+                onChunk: suspend (ByteArray) -> Unit,
+                onError: (AppError) -> Unit,
+            ): Boolean {
+                isCapturing = true
+                capturedOnChunk = onChunk
+                return true
+            }
+            override fun stop() {
+                isCapturing = false
+            }
+        }
+
+        val manager = VoiceSessionManager(
+            apiKeyProvider = { "test-key" },
+            voiceSettingsProvider = { VoiceSettings() },
+            sttSessionFactory = SttSessionFactory { _, _ -> stt },
+            voiceChatService = object : ChatService {
+                override fun send(history: List<ChatMessage>): Flow<ChatEvent> = flow {
+                    emit(ChatEvent.Completed("Hello"))
+                }
+            },
+            ttsSynthesizer = FakeTts(),
+            audioCapture = capture,
+            audioPlayer = FakePlayer(),
+            onUsageSttSeconds = { seconds -> reported += seconds },
+            dispatcher = dispatcher,
+            externalScope = backgroundScope,
+        )
+
+        manager.start(RecordingCallbacks())
+        runCurrent()
+        advanceUntilIdle()
+
+        // 16,000 Hz * 1 ch * 2 bytes/sample = 32,000 bytes/sec -> 64,000 bytes = 2.0 seconds.
+        capturedOnChunk!!.invoke(ByteArray(32_000))
+        capturedOnChunk!!.invoke(ByteArray(32_000))
+        manager.stop()
+        runCurrent()
+        advanceUntilIdle()
+
+        assertEquals(2.0, reported.sum(), 0.001)
+    }
 }

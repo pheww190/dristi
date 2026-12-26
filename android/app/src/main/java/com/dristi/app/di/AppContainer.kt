@@ -4,6 +4,11 @@ import android.content.Context
 import com.dristi.app.data.chat.ChatDatabase
 import com.dristi.app.data.chat.ChatRepository
 import com.dristi.app.data.chat.OpenAiChatService
+import com.dristi.app.data.documents.DocumentApi
+import com.dristi.app.data.documents.DocumentDatabase
+import com.dristi.app.data.documents.DocumentRepository
+import com.dristi.app.data.scheduler.TaskDatabase
+import com.dristi.app.data.scheduler.TaskRepository
 import com.dristi.app.data.settings.ApiSettings
 import com.dristi.app.data.settings.SettingsRepository
 import com.dristi.app.data.settings.ToolPermissionStore
@@ -16,20 +21,34 @@ import com.dristi.app.data.voice.SarvamVoiceConfig
 import com.dristi.app.data.voice.VoiceOutputMode
 import com.dristi.app.data.voice.VoicePreviewDatabase
 import com.dristi.app.domain.chat.ChatService
+import com.dristi.app.domain.tools.ConfirmationCoordinator
 import com.dristi.app.domain.tools.ToolOrigin
 import com.dristi.app.domain.tools.ToolRegistry
 import com.dristi.app.domain.voice.VoiceSessionManager
 import com.dristi.app.platform.audio.AudioPlayer
 import com.dristi.app.platform.audio.AudioRecorder
 import com.dristi.app.platform.audio.LocalVoicePreviewPlayer
+import com.dristi.app.platform.documents.DocumentPreprocessor
 import com.dristi.app.platform.permissions.PermissionChecker
+import com.dristi.app.platform.scheduler.TaskScheduler
 import com.dristi.app.platform.tools.AlarmTool
 import com.dristi.app.platform.tools.CallLogTool
 import com.dristi.app.platform.tools.ContactsTool
+import com.dristi.app.platform.tools.CreateOfflineTaskTool
+import com.dristi.app.platform.tools.CreateScheduledTaskTool
+import com.dristi.app.platform.tools.DeleteOfflineTaskTool
+import com.dristi.app.platform.tools.DeleteScheduledTaskTool
 import com.dristi.app.platform.tools.DismissNotificationTool
 import com.dristi.app.platform.tools.DndTool
+import com.dristi.app.platform.tools.ExtractDocumentTool
+import com.dristi.app.platform.tools.GetDocumentTool
+import com.dristi.app.platform.tools.ListDocumentsTool
 import com.dristi.app.platform.tools.ListNotificationsTool
+import com.dristi.app.platform.tools.ListOfflineTasksTool
+import com.dristi.app.platform.tools.ListScheduledTasksTool
 import com.dristi.app.platform.tools.ReadSmsTool
+import com.dristi.app.platform.tools.RunOfflineTaskNowTool
+import com.dristi.app.platform.tools.RunScheduledTaskNowTool
 import com.dristi.app.platform.tools.SendNotificationTool
 import com.dristi.app.platform.tools.SendSmsTool
 import com.dristi.app.platform.tools.SettingsTool
@@ -53,12 +72,49 @@ class AppContainer(context: Context) {
         ToolPermissionStore(appContext)
     }
 
+    val confirmationCoordinator: ConfirmationCoordinator by lazy {
+        ConfirmationCoordinator()
+    }
+
     val chatDatabase: ChatDatabase by lazy {
         ChatDatabase.create(appContext)
     }
 
     val chatRepository: ChatRepository by lazy {
         ChatRepository(chatDatabase.chatDao())
+    }
+
+    val taskDatabase: TaskDatabase by lazy {
+        TaskDatabase.create(appContext)
+    }
+
+    val taskRepository: TaskRepository by lazy {
+        TaskRepository(taskDatabase.taskDao())
+    }
+
+    val taskScheduler: TaskScheduler by lazy {
+        TaskScheduler(appContext, taskRepository)
+    }
+
+    val documentDatabase: DocumentDatabase by lazy {
+        DocumentDatabase.create(appContext)
+    }
+
+    val documentApi: DocumentApi by lazy {
+        DocumentApi()
+    }
+
+    val documentPreprocessor: DocumentPreprocessor by lazy {
+        DocumentPreprocessor(appContext)
+    }
+
+    val documentRepository: DocumentRepository by lazy {
+        DocumentRepository(
+            dao = documentDatabase.documentDao(),
+            api = documentApi,
+            apiKeyProvider = { settingsRepository.apiKey.first() },
+            languageProvider = { settingsRepository.languageCode.first() },
+        )
     }
 
     val permissionChecker: PermissionChecker by lazy {
@@ -80,6 +136,24 @@ class AppContainer(context: Context) {
                 CallLogTool(appContext, permissionChecker),
                 ReadSmsTool(appContext, permissionChecker),
                 SendSmsTool(appContext, permissionChecker),
+                // Scheduler & Offline tasks tools
+                CreateScheduledTaskTool(taskRepository, taskScheduler, confirmationCoordinator),
+                ListScheduledTasksTool(taskRepository),
+                DeleteScheduledTaskTool(taskRepository, taskScheduler),
+                RunScheduledTaskNowTool(taskRepository, taskScheduler),
+                CreateOfflineTaskTool(
+                    taskRepository = taskRepository,
+                    taskScheduler = taskScheduler,
+                    toolRegistryProvider = { toolRegistry },
+                    confirmationCoordinator = confirmationCoordinator,
+                ),
+                ListOfflineTasksTool(taskRepository),
+                DeleteOfflineTaskTool(taskRepository, taskScheduler),
+                RunOfflineTaskNowTool(taskRepository, taskScheduler),
+                // Documents tools
+                ListDocumentsTool(documentRepository),
+                GetDocumentTool(documentRepository),
+                ExtractDocumentTool(documentRepository),
             ),
             permissionGate = toolPermissionStore,
         )
@@ -101,6 +175,21 @@ class AppContainer(context: Context) {
     val chatService: ChatService by lazy {
         buildInteractiveChatService(
             settingsProvider = { settingsRepository.apiSettings.first() },
+        )
+    }
+
+    /**
+     * Background/scheduled agent chat service: always executes tools with [ToolOrigin.AGENT]
+     * so user tool-permission gates are strictly enforced.
+     */
+    val agentChatService: ChatService by lazy {
+        OpenAiChatService(
+            settingsProvider = { settingsRepository.apiSettings.first() },
+            toolSchemasProvider = { toolRegistry.schemas() },
+            toolExecutor = { name, args ->
+                toolRegistry.execute(name, args, origin = ToolOrigin.AGENT)
+            },
+            includeTools = true,
         )
     }
 

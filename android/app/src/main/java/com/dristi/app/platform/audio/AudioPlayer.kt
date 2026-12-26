@@ -12,6 +12,7 @@ import com.dristi.app.core.error.AppError
 import com.dristi.app.core.log.Log
 import com.dristi.app.data.voice.SarvamVoiceConfig
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -22,6 +23,10 @@ interface StreamingAudioSink {
     fun write(pcmChunk: ByteArray): Int
     fun finish()
     fun abort()
+    /** Real elapsed audio played by the speaker in milliseconds (0 when unavailable). */
+    fun playbackPositionMs(): Long = 0L
+    /** Total duration of PCM audio written to this sink so far in milliseconds. */
+    fun writtenDurationMs(): Long = 0L
 }
 
 interface AudioPlaybackController {
@@ -61,10 +66,12 @@ sealed interface AudioPlaybackResult {
  */
 class PcmPlaybackStream internal constructor(
     private val track: AudioTrack,
+    private val sampleRate: Int,
     private val stopFlag: AtomicBoolean,
     private val onRelease: () -> Unit,
 ) : StreamingAudioSink {
     private val released = AtomicBoolean(false)
+    private val totalBytesWritten = AtomicLong(0L)
 
     override fun write(pcmChunk: ByteArray): Int {
         if (stopFlag.get() || released.get() || pcmChunk.isEmpty()) return 0
@@ -76,8 +83,21 @@ class PcmPlaybackStream internal constructor(
             if (written < 0) return written
             if (written == 0) break
             offset += written
+            totalBytesWritten.addAndGet(written.toLong())
         }
         return offset
+    }
+
+    override fun playbackPositionMs(): Long {
+        if (released.get() || sampleRate <= 0) return 0L
+        val frames = runCatching { track.playbackHeadPosition.toLong() and 0xFFFFFFFFL }.getOrDefault(0L)
+        return frames * 1000L / sampleRate.toLong()
+    }
+
+    override fun writtenDurationMs(): Long {
+        if (sampleRate <= 0) return 0L
+        val frames = totalBytesWritten.get() / 2L // PCM 16-bit mono = 2 bytes per frame
+        return frames * 1000L / sampleRate.toLong()
     }
 
     override fun finish() {
@@ -253,6 +273,7 @@ class AudioPlayer(context: Context) : AudioPlaybackController {
         }
         return PcmPlaybackStream(
             track = track,
+            sampleRate = sampleRate,
             stopFlag = stopRequested,
             onRelease = {
                 releaseIfActive(track)

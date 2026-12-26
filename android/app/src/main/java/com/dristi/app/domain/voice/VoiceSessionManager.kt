@@ -28,10 +28,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -82,6 +84,9 @@ class VoiceSessionManager(
     private val turnIdGenerator = AtomicLong(0L)
     private val activeTurnId = AtomicLong(0L)
     private val sessionActive = AtomicBoolean(false)
+    private val sttBytesStreamed = AtomicLong(0L)
+    private val sttBytesFlushed = AtomicLong(0L)
+    private val sttDurationReported = AtomicBoolean(false)
 
     private var sessionJob: Job? = null
     private var turnJob: Job? = null
@@ -99,6 +104,9 @@ class VoiceSessionManager(
         tearDownResources(finalState = null)
 
         sessionActive.set(true)
+        sttBytesStreamed.set(0L)
+        sttBytesFlushed.set(0L)
+        sttDurationReported.set(false)
         sendFailureCount = 0
         activeCallbacks = callbacks
         _state.value = VoiceSessionSnapshot(state = VoiceSessionState.CONNECTING)
@@ -157,7 +165,9 @@ class VoiceSessionManager(
                     onChunk = { pcmChunk ->
                         if (sessionActive.get() && activeSttSession === sttSession) {
                             val ok = sttSession.sendAudioChunk(pcmChunk)
-                            if (!ok) {
+                            if (ok) {
+                                sttBytesStreamed.addAndGet(pcmChunk.size.toLong())
+                            } else {
                                 sendFailureCount++
                                 if (sendFailureCount == 1 || sendFailureCount % 50 == 0) {
                                     Log.w(TAG, "Failed to forward PCM chunk to STT (count=$sendFailureCount)")
@@ -272,10 +282,16 @@ class VoiceSessionManager(
                 )
             }
             is SttEvent.SessionEnd -> {
-                event.audioDurationSeconds?.let { seconds ->
-                    if (seconds > 0.0) {
-                        ownScope.launch(dispatcher) { onUsageSttSeconds(seconds) }
+                val reported = event.audioDurationSeconds
+                if (reported != null && reported > 0.0) {
+                    val alreadyFlushedSec = sttBytesFlushed.get().toDouble() / STT_BYTES_PER_SECOND
+                    val remaining = reported - alreadyFlushedSec
+                    sttDurationReported.set(true)
+                    if (remaining > 0.05) {
+                        ownScope.launch(dispatcher) { onUsageSttSeconds(remaining) }
                     }
+                } else {
+                    flushStreamedSttSeconds()
                 }
                 if (sessionActive.get()) {
                     tearDownResources(finalState = VoiceSessionState.STOPPED)
@@ -349,6 +365,8 @@ class VoiceSessionManager(
                 detectedLanguageCode = resolvedSpokenLanguage,
                 error = null,
                 activeTurnId = turnId,
+                assistantFullText = "",
+                assistantSpokenProgress = 0f,
             )
         }
 
@@ -407,6 +425,7 @@ class VoiceSessionManager(
                     fallbackLanguageCode = resolvedSpokenLanguage,
                 )
                 onUsageTurnCompleted()
+                flushStreamedSttSeconds()
 
                 // Store/show displayText (English/transliterated in Case I, native in Case II).
                 callbacks.onAssistantReplyCompleted(
@@ -422,6 +441,8 @@ class VoiceSessionManager(
                         state = VoiceSessionState.SPEAKING,
                         detectedLanguageCode = parsed.languageCode,
                         partialTranscript = "",
+                        assistantFullText = parsed.displayText,
+                        assistantSpokenProgress = 0f,
                     )
                 }
 
@@ -459,6 +480,11 @@ class VoiceSessionManager(
                                 state = VoiceSessionState.LISTENING,
                                 partialTranscript = "",
                                 error = null,
+                                assistantSpokenProgress = if (playbackOutcome == AudioPlaybackResult.Completed) {
+                                    1f
+                                } else {
+                                    it.assistantSpokenProgress
+                                },
                             )
                         }
                     }
@@ -499,6 +525,24 @@ class VoiceSessionManager(
             var ttsFailure: AppError? = null
             var playbackFailure: AppError? = null
             var usageRecorded = false
+            val streamFinished = AtomicBoolean(false)
+
+            val syncJob = ownScope.launch(dispatcher) {
+                while (isActive && isCurrentTurn(turnId)) {
+                    val playedMs = stream.playbackPositionMs()
+                    val writtenMs = stream.writtenDurationMs()
+                    val progress = SpeechTextSync.computeProgress(
+                        playedMs = playedMs,
+                        writtenMs = writtenMs,
+                        spokenCharCount = spokenText.length,
+                        streamFinished = streamFinished.get(),
+                    )
+                    if (progress > _state.value.assistantSpokenProgress) {
+                        _state.update { it.copy(assistantSpokenProgress = progress) }
+                    }
+                    delay(PLAYBACK_SYNC_POLL_MS)
+                }
+            }
 
             try {
                 ttsSynthesizer.synthesizeStream(
@@ -532,6 +576,7 @@ class VoiceSessionManager(
                     }
                 }
 
+                streamFinished.set(true)
                 if (!isCurrentTurn(turnId)) return null
 
                 val tErr = ttsFailure
@@ -548,10 +593,36 @@ class VoiceSessionManager(
                     return AudioPlaybackResult.Failed(pErr)
                 }
 
+                // Wait briefly for the remaining AudioTrack buffer to finish draining so the last
+                // spoken words and on-screen caption finish together before resuming LISTENING.
+                val remainingMs = (stream.writtenDurationMs() - stream.playbackPositionMs()).coerceIn(0L, 4_000L)
+                if (remainingMs > 60L && stream.playbackPositionMs() > 0L) {
+                    var waited = 0L
+                    while (waited < remainingMs && isCurrentTurn(turnId)) {
+                        val playedMs = stream.playbackPositionMs()
+                        val writtenMs = stream.writtenDurationMs()
+                        val progress = SpeechTextSync.computeProgress(
+                            playedMs = playedMs,
+                            writtenMs = writtenMs,
+                            spokenCharCount = spokenText.length,
+                            streamFinished = true,
+                        )
+                        if (progress > _state.value.assistantSpokenProgress) {
+                            _state.update { it.copy(assistantSpokenProgress = progress) }
+                        }
+                        if (writtenMs > 0L && playedMs >= writtenMs) break
+                        delay(PLAYBACK_SYNC_POLL_MS)
+                        waited += PLAYBACK_SYNC_POLL_MS
+                    }
+                }
+
+                if (!isCurrentTurn(turnId)) return null
+                _state.update { it.copy(assistantSpokenProgress = 1f) }
                 finishedCleanly = true
                 stream.finish()
                 return AudioPlaybackResult.Completed
             } finally {
+                syncJob.cancel()
                 if (!finishedCleanly) {
                     stream.abort()
                 }
@@ -581,11 +652,31 @@ class VoiceSessionManager(
             }
         }
 
-        return audioPlayer.playPcm(
-            pcmBytes = pcmBytes,
-            sampleRate = SarvamVoiceConfig.TTS_SAMPLE_RATE,
-            onInterrupted = { Log.d(TAG, "Audio focus lost during playback") },
-        )
+        val totalMs = (pcmBytes.size.toLong() / 2L) * 1000L / SarvamVoiceConfig.TTS_SAMPLE_RATE.toLong()
+        val startMs = System.currentTimeMillis()
+        val fallbackSyncJob = if (totalMs > 0L) {
+            ownScope.launch(dispatcher) {
+                while (isActive && isCurrentTurn(turnId)) {
+                    val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(0L)
+                    val progress = (elapsed.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+                    _state.update { it.copy(assistantSpokenProgress = progress) }
+                    if (progress >= 1f) break
+                    delay(PLAYBACK_SYNC_POLL_MS)
+                }
+            }
+        } else {
+            null
+        }
+
+        return try {
+            audioPlayer.playPcm(
+                pcmBytes = pcmBytes,
+                sampleRate = SarvamVoiceConfig.TTS_SAMPLE_RATE,
+                onInterrupted = { Log.d(TAG, "Audio focus lost during playback") },
+            )
+        } finally {
+            fallbackSyncJob?.cancel()
+        }
     }
 
     private fun cleanLanguageCode(raw: String?): String? = raw
@@ -612,7 +703,21 @@ class VoiceSessionManager(
         tearDownResources(finalState = VoiceSessionState.ERROR, error = error)
     }
 
+    private fun flushStreamedSttSeconds() {
+        if (sttDurationReported.get()) return
+        val total = sttBytesStreamed.get()
+        val prev = sttBytesFlushed.getAndSet(total)
+        val deltaBytes = total - prev
+        if (deltaBytes > 0L) {
+            val seconds = deltaBytes.toDouble() / STT_BYTES_PER_SECOND
+            if (seconds > 0.0) {
+                ownScope.launch(dispatcher) { onUsageSttSeconds(seconds) }
+            }
+        }
+    }
+
     private fun tearDownResources(finalState: VoiceSessionState?, error: AppError? = null) {
+        flushStreamedSttSeconds()
         sessionActive.set(false)
         cancelCurrentTurn()
         sessionJob?.cancel()
@@ -641,5 +746,8 @@ class VoiceSessionManager(
     companion object {
         private const val TAG = "VoiceSessionManager"
         internal const val MIN_BARGE_IN_PARTIAL_CHARS = 2
+        private const val PLAYBACK_SYNC_POLL_MS = 50L
+        private const val STT_BYTES_PER_SECOND =
+            (SarvamVoiceConfig.STT_SAMPLE_RATE * SarvamVoiceConfig.STT_CHANNELS * SarvamVoiceConfig.STT_BYTES_PER_SAMPLE).toDouble()
     }
 }
