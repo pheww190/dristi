@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dristi.app.R
 import com.dristi.app.data.voice.SarvamVoiceConfig
+import com.dristi.app.data.voice.SttMode
 import com.dristi.app.data.voice.VoiceOutputMode
 import com.dristi.app.data.voice.VoicePreviewCacheKey
 import com.dristi.app.domain.lively.LivelyAiMode
@@ -77,6 +78,7 @@ fun LivelySettingsScreen(
     onStopPreview: () -> Unit,
     onToggleAutoDetectLanguage: (Boolean) -> Unit,
     onSelectOutputMode: (VoiceOutputMode) -> Unit,
+    onSelectSttMode: (SttMode) -> Unit = {},
     onTtsPaceChange: (Float) -> Unit,
     onTtsPitchChange: (Float) -> Unit,
     onTtsLoudnessChange: (Float) -> Unit,
@@ -94,6 +96,7 @@ fun LivelySettingsScreen(
 ) {
     var showTtsModelDialog by remember { mutableStateOf(false) }
     var showOutputModeDialog by remember { mutableStateOf(false) }
+    var showSttModeDialog by remember { mutableStateOf(false) }
     var showCustomSpeakerDialog by remember { mutableStateOf(false) }
     var showVoiceCustomizeSheet by remember { mutableStateOf(false) }
     var showVoiceLlmDialog by remember { mutableStateOf(false) }
@@ -190,6 +193,22 @@ fun LivelySettingsScreen(
                         },
                     ),
                     onClick = { showOutputModeDialog = true },
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(start = 56.dp),
+                )
+                LivelyRow(
+                    leadingPainter = painterResource(R.drawable.ic_mic),
+                    label = stringResource(R.string.settings_voice_stt_mode_title),
+                    value = stringResource(
+                        if (uiState.sttMode == SttMode.CODEMIX) {
+                            R.string.settings_voice_stt_mode_codemix
+                        } else {
+                            R.string.settings_voice_stt_mode_transcribe
+                        },
+                    ),
+                    onClick = { showSttModeDialog = true },
                 )
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant,
@@ -519,6 +538,30 @@ fun LivelySettingsScreen(
                 showOutputModeDialog = false
             },
             onDismiss = { showOutputModeDialog = false },
+        )
+    }
+
+    if (showSttModeDialog) {
+        OptionPickerDialog(
+            title = stringResource(R.string.settings_voice_stt_mode_title),
+            options = listOf(
+                PickerOption(
+                    value = SttMode.TRANSCRIBE,
+                    title = stringResource(R.string.settings_voice_stt_mode_transcribe),
+                    subtitle = stringResource(R.string.settings_voice_stt_mode_transcribe_desc),
+                ),
+                PickerOption(
+                    value = SttMode.CODEMIX,
+                    title = stringResource(R.string.settings_voice_stt_mode_codemix),
+                    subtitle = stringResource(R.string.settings_voice_stt_mode_codemix_desc),
+                ),
+            ),
+            selectedValue = uiState.sttMode,
+            onSelect = {
+                onSelectSttMode(it)
+                showSttModeDialog = false
+            },
+            onDismiss = { showSttModeDialog = false },
         )
     }
 

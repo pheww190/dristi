@@ -32,6 +32,9 @@ data class AndroidPermissionSpec(
 )
 
 object ToolPermissions {
+    /** Sentinel for always-available, ungated tools that are never listed in Permissions UI. */
+    const val NONE = "none"
+
     const val NOTIFICATIONS_SEND = "notifications.send"
     const val NOTIFICATIONS_READ = "notifications.read"
 

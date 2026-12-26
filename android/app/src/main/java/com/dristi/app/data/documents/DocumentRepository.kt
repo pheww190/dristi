@@ -13,8 +13,12 @@ class DocumentRepository(
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     fun observeAll(): Flow<List<DocumentEntity>> = dao.observeAll()
+    fun observeByConversation(conversationId: String): Flow<List<DocumentEntity>> =
+        dao.observeByConversation(conversationId)
     fun observeById(id: String): Flow<DocumentEntity?> = dao.observeById(id)
     suspend fun getAll(): List<DocumentEntity> = dao.getAll()
+    suspend fun getByConversation(conversationId: String): List<DocumentEntity> =
+        dao.getByConversation(conversationId)
     suspend fun getById(id: String): DocumentEntity? = dao.getById(id)
 
     suspend fun ingestAndParse(
@@ -22,6 +26,7 @@ class DocumentRepository(
         file: File,
         mimeType: String,
         source: DocumentSource,
+        conversationId: String? = null,
     ): DocumentEntity {
         val now = clock()
         val id = UUID.randomUUID().toString()
@@ -34,6 +39,7 @@ class DocumentRepository(
             localPath = file.absolutePath,
             languageCode = language,
             status = DocumentStatus.UPLOADING.name,
+            conversationId = conversationId?.takeIf { it.isNotBlank() },
             createdAt = now,
             updatedAt = now,
         )

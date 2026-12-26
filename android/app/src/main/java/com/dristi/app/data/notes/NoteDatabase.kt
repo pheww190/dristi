@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [NoteEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class NoteDatabase : RoomDatabase() {
@@ -22,12 +22,19 @@ abstract class NoteDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notes ADD COLUMN conversationId TEXT")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_notes_conversationId ON notes(conversationId)")
+            }
+        }
+
         fun create(context: Context): NoteDatabase = Room.databaseBuilder(
             context.applicationContext,
             NoteDatabase::class.java,
             "dristi_notes.db",
         )
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .build()
     }
 }

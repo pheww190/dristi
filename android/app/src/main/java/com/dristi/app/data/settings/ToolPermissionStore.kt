@@ -38,7 +38,7 @@ class ToolPermissionStore(
     }
 
     override suspend fun isEnabled(permissionId: String): Boolean =
-        permissionId in enabledIds.first()
+        permissionId == ToolPermissions.NONE || permissionId in enabledIds.first()
 
     suspend fun applyPhaseCMigrationIfNeeded() {
         context.toolPermissionsDataStore.edit { prefs ->

@@ -2,10 +2,14 @@ package com.dristi.app.platform.tools
 
 import android.Manifest
 import com.dristi.app.core.error.AppError
+import com.dristi.app.data.scheduler.DeviceItemKind
+import com.dristi.app.data.scheduler.DeviceItemStatus
+import com.dristi.app.data.scheduler.TaskRepository
 import com.dristi.app.domain.tools.SpecialAccess
 import com.dristi.app.domain.tools.Tool
 import com.dristi.app.domain.tools.ToolPermissions
 import com.dristi.app.domain.tools.ToolResult
+import com.dristi.app.domain.tools.currentConversationId
 import com.dristi.app.domain.tools.schema.JsonSchema
 import com.dristi.app.platform.calendar.CalendarEventItem
 import com.dristi.app.platform.calendar.CalendarHelper
@@ -115,6 +119,7 @@ class SearchEventsTool(
 class CreateEventTool(
     private val calendarHelper: CalendarHelper,
     private val permissionChecker: PermissionChecker,
+    private val taskRepository: TaskRepository? = null,
 ) : Tool {
     override val name = "create_event"
     override val permissionId = ToolPermissions.CALENDAR_WRITE
@@ -160,6 +165,13 @@ class CreateEventTool(
                 description = description,
                 reminderMinutes = reminderMinutes,
                 allDay = allDay,
+            )
+            taskRepository?.recordDeviceItem(
+                kind = DeviceItemKind.CALENDAR_EVENT,
+                title = title,
+                timeMs = startMs,
+                externalId = eventId.toString(),
+                conversationId = currentConversationId(),
             )
             ToolResult.Success(
                 buildJsonObject {
@@ -234,6 +246,7 @@ class UpdateEventTool(
 class DeleteEventTool(
     private val calendarHelper: CalendarHelper,
     private val permissionChecker: PermissionChecker,
+    private val taskRepository: TaskRepository? = null,
 ) : Tool {
     override val name = "delete_event"
     override val permissionId = ToolPermissions.CALENDAR_WRITE
@@ -255,6 +268,11 @@ class DeleteEventTool(
         return try {
             val deleted = calendarHelper.deleteEvent(eventId)
             if (deleted) {
+                taskRepository?.markDeviceItemStatusByExternal(
+                    kind = DeviceItemKind.CALENDAR_EVENT,
+                    externalId = eventId.toString(),
+                    status = DeviceItemStatus.CANCELLED,
+                )
                 ToolResult.Success("Deleted event $eventId.")
             } else {
                 ToolResult.Failure(AppError.ToolFailed(name, "Event $eventId not found"))

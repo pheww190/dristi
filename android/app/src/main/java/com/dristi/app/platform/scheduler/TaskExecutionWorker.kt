@@ -26,8 +26,10 @@ import com.dristi.app.data.chat.ToolTraceJson
 import com.dristi.app.domain.chat.ChatEvent
 import com.dristi.app.domain.scheduler.OfflineToolAllowlist
 import com.dristi.app.domain.scheduler.TaskType
+import com.dristi.app.domain.tools.ActiveConversationElement
 import com.dristi.app.domain.tools.ToolOrigin
 import com.dristi.app.domain.tools.ToolResult
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -84,7 +86,8 @@ class TaskExecutionWorker(
         var failureError: AppError? = null
 
         val completedInTime = withTimeoutOrNull(MAX_AI_RUNTIME_MS) {
-            container.agentChatService.send(prompt).collect { event ->
+            withContext(ActiveConversationElement(task.conversationId)) {
+                container.agentChatService.send(prompt).collect { event ->
                 when (event) {
                     is ChatEvent.Thinking -> {
                         replyReasoning = (replyReasoning.orEmpty() + event.text).takeIf { it.isNotBlank() }
@@ -103,6 +106,7 @@ class TaskExecutionWorker(
                         if (event.toolCalls.isNotEmpty()) replyToolCalls = event.toolCalls
                     }
                     else -> Unit
+                    }
                 }
             }
             true
@@ -192,11 +196,13 @@ class TaskExecutionWorker(
         }.getOrElse { JsonObject(emptyMap()) }
 
         // Always enforce AGENT permission gate for offline scheduled actions.
-        val result = container.toolRegistry.execute(
-            name = task.toolName,
-            args = args,
-            origin = ToolOrigin.AGENT,
-        )
+        val result = withContext(ActiveConversationElement(task.conversationId)) {
+            container.toolRegistry.execute(
+                name = task.toolName,
+                args = args,
+                origin = ToolOrigin.AGENT,
+            )
+        }
 
         return when (result) {
             is ToolResult.Success -> {

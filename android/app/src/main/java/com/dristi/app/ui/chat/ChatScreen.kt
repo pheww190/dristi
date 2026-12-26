@@ -41,7 +41,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
@@ -55,6 +58,7 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -90,10 +94,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dristi.app.R
 import com.dristi.app.data.chat.MessageStatus
+import com.dristi.app.data.documents.DocumentStatus
+import com.dristi.app.data.scheduler.DeviceItemKind
 import com.dristi.app.data.voice.SttSessionFactory
 import com.dristi.app.domain.lively.SttEngine
+import com.dristi.app.domain.scheduler.ScheduleCalculator
 import com.dristi.app.domain.tools.ConfirmationCoordinator
 import com.dristi.app.platform.audio.OneShotDictation
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.dristi.app.ui.components.AssistantAvatar
 import com.dristi.app.ui.components.ConfirmDialog
 import com.dristi.app.ui.components.ErrorBanner
@@ -124,10 +134,12 @@ fun ChatScreen(
     onOpenPermissions: () -> Unit,
     onOpenScheduledTasks: () -> Unit,
     onOpenLively: () -> Unit,
-    onOpenDocuments: () -> Unit = {},
+    onContinueInLively: (String?) -> Unit = { onOpenLively() },
     onOpenNotes: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onAttachDocumentUri: (Uri) -> Unit = {},
+    onAttachDocumentById: (String) -> Unit = {},
+    onDeleteChatDocument: (String) -> Unit = {},
     onClearAttachedDocument: () -> Unit = {},
     onSelectSttEngine: (SttEngine) -> Unit = {},
     onSetDictating: (Boolean) -> Unit = {},
@@ -178,6 +190,9 @@ fun ChatScreen(
     }
 
     var showAttachSheet by remember { mutableStateOf(false) }
+    var showChatMenu by remember { mutableStateOf(false) }
+    var showChatFilesSheet by remember { mutableStateOf(false) }
+    var showChatSchedulesSheet by remember { mutableStateOf(false) }
     var pendingCameraPath by rememberSaveable { mutableStateOf<String?>(null) }
 
     val attachDocumentLauncher = rememberLauncherForActivityResult(
@@ -324,9 +339,6 @@ fun ChatScreen(
                 onOpenLively = {
                     closeDrawerAndRun { onOpenLively() }
                 },
-                onOpenDocuments = {
-                    closeDrawerAndRun { onOpenDocuments() }
-                },
                 onOpenNotes = {
                     closeDrawerAndRun { onOpenNotes() }
                 },
@@ -340,13 +352,14 @@ fun ChatScreen(
             modifier = Modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
                         .height(56.dp)
-                        .padding(start = 4.dp),
-                    contentAlignment = Alignment.CenterStart,
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     IconButton(
                         onClick = {
@@ -368,6 +381,53 @@ fun ChatScreen(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(24.dp),
                         )
+                    }
+
+                    Box {
+                        IconButton(
+                            onClick = { showChatMenu = true },
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.MoreVert,
+                                contentDescription = stringResource(R.string.chat_menu_more),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showChatMenu,
+                            onDismissRequest = { showChatMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chat_menu_files)) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_description),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                onClick = {
+                                    showChatMenu = false
+                                    showChatFilesSheet = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chat_menu_schedules)) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_schedule),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                onClick = {
+                                    showChatMenu = false
+                                    showChatSchedulesSheet = true
+                                },
+                            )
+                        }
                     }
                 }
             },
@@ -468,6 +528,7 @@ fun ChatScreen(
                         selectedEngine = uiState.sttEngine,
                         onValueChange = onInputChange,
                         onAttachClick = { showAttachSheet = true },
+                        onLivelyClick = { onContinueInLively(uiState.conversationId) },
                         onMicClick = handleMicClick,
                         onSelectSttEngine = onSelectSttEngine,
                         onSendClick = onSendClick,
@@ -586,9 +647,46 @@ fun ChatScreen(
                         arrayOf("application/pdf", "image/*", "image/tiff", "text/plain"),
                     )
                 },
-                onOpenDocuments = {
-                    showAttachSheet = false
-                    onOpenDocuments()
+            )
+        }
+    }
+
+    if (showChatFilesSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showChatFilesSheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            ChatFilesSheetContent(
+                uiState = uiState,
+                onUploadClick = {
+                    showChatFilesSheet = false
+                    attachDocumentLauncher.launch(
+                        arrayOf("application/pdf", "image/*", "image/tiff", "text/plain"),
+                    )
+                },
+                onAskDocument = { id ->
+                    onAttachDocumentById(id)
+                    showChatFilesSheet = false
+                },
+                onDeleteDocument = onDeleteChatDocument,
+            )
+        }
+    }
+
+    if (showChatSchedulesSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showChatSchedulesSheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            ChatSchedulesSheetContent(
+                uiState = uiState,
+                onOpenScheduledTasks = {
+                    showChatSchedulesSheet = false
+                    onOpenScheduledTasks()
                 },
             )
         }
@@ -611,7 +709,6 @@ private fun AttachDrawerSheetContent(
     onPickPhotos: () -> Unit,
     onTakePhoto: () -> Unit,
     onPickFiles: () -> Unit,
-    onOpenDocuments: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -645,23 +742,11 @@ private fun AttachDrawerSheetContent(
                 onClick = onTakePhoto,
                 modifier = Modifier.weight(1f),
             )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
             AttachOptionTile(
                 iconRes = R.drawable.ic_folder,
                 title = stringResource(R.string.attach_files_title),
                 subtitle = stringResource(R.string.attach_files_subtitle),
                 onClick = onPickFiles,
-                modifier = Modifier.weight(1f),
-            )
-            AttachOptionTile(
-                iconRes = R.drawable.ic_description,
-                title = stringResource(R.string.attach_documents_title),
-                subtitle = stringResource(R.string.attach_documents_subtitle),
-                onClick = onOpenDocuments,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -722,6 +807,226 @@ private fun AttachOptionTile(
     }
 }
 
+@Composable
+private fun ChatFilesSheetContent(
+    uiState: ChatUiState,
+    onUploadClick: () -> Unit,
+    onAskDocument: (String) -> Unit,
+    onDeleteDocument: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.chat_menu_files),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            TextButton(onClick = onUploadClick) {
+                Text(stringResource(R.string.chat_files_upload))
+            }
+        }
+        if (uiState.chatDocuments.isEmpty()) {
+            Text(
+                text = stringResource(R.string.chat_files_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 12.dp),
+            )
+        } else {
+            uiState.chatDocuments.forEach { doc ->
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_description),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = doc.title,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = doc.statusEnum().name.lowercase().replaceFirstChar { it.uppercase() } +
+                                    (doc.pageCount?.let { " · $it p" } ?: ""),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (doc.statusEnum() == DocumentStatus.DONE) {
+                            TextButton(onClick = { onAskDocument(doc.id) }) {
+                                Text(stringResource(R.string.chat_files_ask))
+                            }
+                        }
+                        IconButton(onClick = { onDeleteDocument(doc.id) }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Delete,
+                                contentDescription = stringResource(R.string.action_delete),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatSchedulesSheetContent(
+    uiState: ChatUiState,
+    onOpenScheduledTasks: () -> Unit,
+) {
+    val formatter = remember { SimpleDateFormat("EEE, MMM d · HH:mm", Locale.getDefault()) }
+    val hasAny = uiState.chatScheduledTasks.isNotEmpty() ||
+        uiState.chatOfflineTasks.isNotEmpty() ||
+        uiState.chatDeviceItems.isNotEmpty() ||
+        uiState.chatNotes.isNotEmpty()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.chat_menu_schedules),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        if (!hasAny) {
+            Text(
+                text = stringResource(R.string.chat_schedules_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+        } else {
+            if (uiState.chatDeviceItems.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.chat_schedules_section_device),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                uiState.chatDeviceItems.forEach { item ->
+                    val kindLabel = when (item.kindEnum()) {
+                        DeviceItemKind.ALARM -> stringResource(R.string.device_item_kind_alarm)
+                        DeviceItemKind.TIMER -> stringResource(R.string.device_item_kind_timer)
+                        DeviceItemKind.CALENDAR_EVENT -> stringResource(R.string.device_item_kind_calendar)
+                        DeviceItemKind.REMINDER -> stringResource(R.string.device_item_kind_reminder)
+                    }
+                    val subtitle = buildString {
+                        append(kindLabel)
+                        item.timeMs?.let { append(" · ").append(formatter.format(Date(it))) }
+                        append(" · ").append(item.status.lowercase().replaceFirstChar { it.uppercase() })
+                    }
+                    ChatScheduleRow(title = item.title, subtitle = subtitle)
+                }
+            }
+            if (uiState.chatScheduledTasks.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.chat_schedules_section_ai),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                uiState.chatScheduledTasks.forEach { task ->
+                    ChatScheduleRow(
+                        title = task.title,
+                        subtitle = ScheduleCalculator.formatSummary(task.scheduleSpec()),
+                    )
+                }
+            }
+            if (uiState.chatOfflineTasks.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.chat_schedules_section_offline),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                uiState.chatOfflineTasks.forEach { task ->
+                    ChatScheduleRow(
+                        title = task.title,
+                        subtitle = "${task.toolName} · ${ScheduleCalculator.formatSummary(task.scheduleSpec())}",
+                    )
+                }
+            }
+            if (uiState.chatNotes.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.chat_schedules_section_notes),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                uiState.chatNotes.forEach { note ->
+                    val subtitle = note.remindAt?.let { formatter.format(Date(it)) } ?: note.reminderState
+                    ChatScheduleRow(title = note.title, subtitle = subtitle)
+                }
+            }
+        }
+        Button(
+            onClick = onOpenScheduledTasks,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.chat_schedules_open_all))
+        }
+    }
+}
+
+@Composable
+private fun ChatScheduleRow(title: String, subtitle: String) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChatComposer(
@@ -731,6 +1036,7 @@ private fun ChatComposer(
     selectedEngine: SttEngine,
     onValueChange: (String) -> Unit,
     onAttachClick: () -> Unit,
+    onLivelyClick: () -> Unit,
     onMicClick: () -> Unit,
     onSelectSttEngine: (SttEngine) -> Unit,
     onSendClick: () -> Unit,
@@ -805,6 +1111,18 @@ private fun ChatComposer(
                 }
 
                 Spacer(modifier = Modifier.weight(1f))
+
+                IconButton(
+                    onClick = onLivelyClick,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_live),
+                        contentDescription = stringResource(R.string.chat_continue_in_lively),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
 
                 Box {
                     Box(

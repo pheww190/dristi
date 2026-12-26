@@ -33,19 +33,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +74,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dristi.app.R
 import com.dristi.app.core.error.toUserMessage
+import com.dristi.app.data.voice.SarvamVoiceConfig
 import com.dristi.app.domain.voice.SpeechTextSync
 import com.dristi.app.domain.voice.VoiceSessionState
 import com.dristi.app.platform.audio.BackCameraPreview
@@ -72,6 +82,7 @@ import com.dristi.app.ui.components.ErrorBanner
 import com.dristi.app.ui.components.ToolTraceDropdown
 import com.dristi.app.ui.theme.DristiRadii
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LivelyScreen(
     uiState: LivelyUiState,
@@ -79,6 +90,9 @@ fun LivelyScreen(
     onStopSession: () -> Unit,
     onToggleLiveText: () -> Unit,
     onSetVideoEnabled: (Boolean) -> Unit,
+    onSelectSpeaker: (String) -> Unit = {},
+    onPreviewSpeaker: (String) -> Unit = {},
+    onStopPreview: () -> Unit = {},
     onMicPermissionDenied: () -> Unit,
     onDismissMicPermissionBanner: () -> Unit,
     onCameraPermissionDenied: () -> Unit,
@@ -91,6 +105,7 @@ fun LivelyScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val isActive = uiState.voice.state.isActive
+    var showVoicePickerSheet by remember { mutableStateOf(false) }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -200,6 +215,17 @@ fun LivelyScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                IconButton(
+                    onClick = { showVoicePickerSheet = true },
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_record_voice_over),
+                        contentDescription = stringResource(R.string.cd_lively_change_voice),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
                 IconButton(
                     onClick = onOpenSettings,
                     modifier = Modifier.size(48.dp),
@@ -430,6 +456,33 @@ fun LivelyScreen(
             }
         }
     }
+
+    if (showVoicePickerSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = {
+                onStopPreview()
+                showVoicePickerSheet = false
+            },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            LivelyVoicePickerSheetContent(
+                ttsModel = uiState.ttsModel,
+                selectedSpeakerId = uiState.ttsSpeaker,
+                loadingSpeakerId = uiState.loadingSpeakerId,
+                playingSpeakerId = uiState.playingSpeakerId,
+                previewError = uiState.previewError,
+                onSelectSpeaker = { speakerId ->
+                    onSelectSpeaker(speakerId)
+                    onStopPreview()
+                    showVoicePickerSheet = false
+                },
+                onPreviewSpeaker = onPreviewSpeaker,
+                onStopPreview = onStopPreview,
+            )
+        }
+    }
 }
 
 @Composable
@@ -630,5 +683,140 @@ private fun LivelySecondaryControl(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun LivelyVoicePickerSheetContent(
+    ttsModel: String,
+    selectedSpeakerId: String,
+    loadingSpeakerId: String?,
+    playingSpeakerId: String?,
+    previewError: String?,
+    onSelectSpeaker: (String) -> Unit,
+    onPreviewSpeaker: (String) -> Unit,
+    onStopPreview: () -> Unit,
+) {
+    val speakers = remember(ttsModel) { SarvamVoiceConfig.speakersForModel(ttsModel) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.lively_voice_picker_title),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = SarvamVoiceConfig.modelDisplayName(ttsModel),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        if (!previewError.isNullOrBlank()) {
+            Text(
+                text = previewError,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 360.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            speakers.forEach { option ->
+                val isSelected = option.id == selectedSpeakerId
+                val isLoading = option.id == loadingSpeakerId
+                val isPlaying = option.id == playingSpeakerId
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(role = Role.Button) { onSelectSpeaker(option.id) },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = option.displayName,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${option.gender} · ${option.languageHint}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                if (isPlaying) onStopPreview() else onPreviewSpeaker(option.id)
+                            },
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            when {
+                                isLoading -> CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                isPlaying -> Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = stringResource(R.string.lively_voice_stop_preview),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                else -> Icon(
+                                    imageVector = Icons.Outlined.PlayArrow,
+                                    contentDescription = stringResource(R.string.lively_voice_preview),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

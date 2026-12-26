@@ -37,6 +37,7 @@ import com.dristi.app.platform.permissions.PermissionChecker
 import com.dristi.app.platform.scheduler.TaskScheduler
 import com.dristi.app.platform.tools.AlarmTool
 import com.dristi.app.platform.tools.CallLogTool
+import com.dristi.app.platform.tools.ChatInternalsTool
 import com.dristi.app.platform.tools.ClearNoteReminderTool
 import com.dristi.app.platform.tools.CompleteReminderTool
 import com.dristi.app.platform.tools.ContactsTool
@@ -54,6 +55,7 @@ import com.dristi.app.platform.tools.DismissNotificationTool
 import com.dristi.app.platform.tools.DndTool
 import com.dristi.app.platform.tools.ExtractDocumentTool
 import com.dristi.app.platform.tools.GetDeviceStatusTool
+import com.dristi.app.platform.tools.GetDeviceTimeTool
 import com.dristi.app.platform.tools.GetDocumentTool
 import com.dristi.app.platform.tools.GetNextAlarmTool
 import com.dristi.app.platform.tools.GetNoteTool
@@ -169,8 +171,16 @@ class AppContainer(context: Context) {
     val toolRegistry: ToolRegistry by lazy {
         ToolRegistry(
             tools = listOf(
-                AlarmTool(appContext),
-                TimerTool(appContext),
+                // Phase D: Always-available ungated tools
+                GetDeviceTimeTool(appContext),
+                ChatInternalsTool(
+                    chatRepository = chatRepository,
+                    taskRepository = taskRepository,
+                    noteRepository = noteRepository,
+                    documentRepository = documentRepository,
+                ),
+                AlarmTool(appContext, taskRepository),
+                TimerTool(appContext, taskRepository),
                 DndTool(appContext),
                 VolumeTool(appContext),
                 SendNotificationTool(appContext, permissionChecker),
@@ -200,20 +210,20 @@ class AppContainer(context: Context) {
                 GetDocumentTool(documentRepository),
                 ExtractDocumentTool(documentRepository),
                 // Phase C: Clock & Reminders
-                CreateReminderTool(noteRepository, reminderScheduler),
+                CreateReminderTool(noteRepository, reminderScheduler, taskRepository),
                 ListRemindersTool(noteRepository),
                 SnoozeReminderTool(noteRepository, reminderScheduler),
-                CompleteReminderTool(noteRepository, reminderScheduler),
-                DeleteReminderTool(noteRepository, reminderScheduler),
+                CompleteReminderTool(noteRepository, reminderScheduler, taskRepository),
+                DeleteReminderTool(noteRepository, reminderScheduler, taskRepository),
                 GetNextAlarmTool(appContext),
                 // Phase C: Notes
-                CreateNoteTool(noteRepository, reminderScheduler),
+                CreateNoteTool(noteRepository, reminderScheduler, taskRepository),
                 ListNotesTool(noteRepository),
                 GetNoteTool(noteRepository),
                 UpdateNoteTool(noteRepository),
-                DeleteNoteTool(noteRepository, reminderScheduler),
-                SetNoteReminderTool(noteRepository, reminderScheduler),
-                ClearNoteReminderTool(noteRepository, reminderScheduler),
+                DeleteNoteTool(noteRepository, reminderScheduler, taskRepository),
+                SetNoteReminderTool(noteRepository, reminderScheduler, taskRepository),
+                ClearNoteReminderTool(noteRepository, reminderScheduler, taskRepository),
                 // Phase C: System Controls & Status
                 SetFlashlightTool(appContext),
                 SetRingerModeTool(appContext, permissionChecker),
@@ -225,9 +235,9 @@ class AppContainer(context: Context) {
                 // Phase C: Calendar
                 ListEventsTool(calendarHelper, permissionChecker),
                 SearchEventsTool(calendarHelper, permissionChecker),
-                CreateEventTool(calendarHelper, permissionChecker),
+                CreateEventTool(calendarHelper, permissionChecker, taskRepository),
                 UpdateEventTool(calendarHelper, permissionChecker),
-                DeleteEventTool(calendarHelper, permissionChecker),
+                DeleteEventTool(calendarHelper, permissionChecker, taskRepository),
             ),
             permissionGate = toolPermissionStore,
         )

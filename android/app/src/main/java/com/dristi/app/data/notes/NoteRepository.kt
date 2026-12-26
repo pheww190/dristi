@@ -10,6 +10,12 @@ class NoteRepository(private val dao: NoteDao) {
 
     suspend fun getAll(): List<NoteEntity> = dao.getAll()
 
+    fun observeByConversation(conversationId: String): Flow<List<NoteEntity>> =
+        dao.observeByConversation(conversationId)
+
+    suspend fun getByConversation(conversationId: String): List<NoteEntity> =
+        dao.getByConversation(conversationId)
+
     suspend fun getActiveReminders(): List<NoteEntity> = dao.getActiveReminders()
 
     suspend fun getById(id: String): NoteEntity? = dao.getById(id)
@@ -24,6 +30,7 @@ class NoteRepository(private val dao: NoteDao) {
         body: String = "",
         remindAt: Long? = null,
         repeat: ReminderRepeat = ReminderRepeat.NONE,
+        conversationId: String? = null,
     ): NoteEntity {
         val now = System.currentTimeMillis()
         val hasReminder = remindAt != null && remindAt > 0L
@@ -36,6 +43,7 @@ class NoteRepository(private val dao: NoteDao) {
             remindAt = if (hasReminder) remindAt else null,
             repeat = if (hasReminder) repeat.name else ReminderRepeat.NONE.name,
             reminderState = if (hasReminder) ReminderState.PENDING.name else ReminderState.NONE.name,
+            conversationId = conversationId?.takeIf { it.isNotBlank() },
         )
         dao.insert(entity)
         return entity

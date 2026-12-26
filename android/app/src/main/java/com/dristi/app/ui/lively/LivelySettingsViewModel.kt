@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.dristi.app.data.settings.SettingsRepository
 import com.dristi.app.data.voice.SarvamVoiceConfig
+import com.dristi.app.data.voice.SttMode
 import com.dristi.app.data.voice.VoiceOutputMode
 import com.dristi.app.domain.lively.LivelyAiMode
 import com.dristi.app.domain.lively.LivelyCropMode
@@ -26,6 +27,7 @@ data class LivelySettingsUiState(
     val languageCode: String = SettingsRepository.DEFAULT_LANGUAGE,
     val autoDetectLanguage: Boolean = true,
     val outputMode: VoiceOutputMode = VoiceOutputMode.NATIVE,
+    val sttMode: SttMode = SttMode.TRANSCRIBE,
     val ttsPace: Float = SarvamVoiceConfig.DEFAULT_TTS_PACE,
     val ttsPitch: Float = SarvamVoiceConfig.DEFAULT_TTS_PITCH,
     val ttsLoudness: Float = SarvamVoiceConfig.DEFAULT_TTS_LOUDNESS,
@@ -62,6 +64,7 @@ class LivelySettingsViewModel(
                         languageCode = voice.languageCode,
                         autoDetectLanguage = voice.autoDetectLanguage,
                         outputMode = voice.outputMode,
+                        sttMode = voice.sttMode,
                         ttsPace = voice.ttsPace,
                         ttsPitch = voice.ttsPitch,
                         ttsLoudness = voice.ttsLoudness,
@@ -116,6 +119,10 @@ class LivelySettingsViewModel(
 
     fun selectOutputMode(mode: VoiceOutputMode) {
         viewModelScope.launch { settingsRepository.setOutputMode(mode) }
+    }
+
+    fun selectSttMode(mode: SttMode) {
+        viewModelScope.launch { settingsRepository.setSttMode(mode) }
     }
 
     fun onTtsPaceChange(value: Float) {

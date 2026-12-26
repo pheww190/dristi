@@ -6,10 +6,14 @@ import com.dristi.app.core.error.AppError
 import com.dristi.app.data.notes.NoteEntity
 import com.dristi.app.data.notes.NoteRepository
 import com.dristi.app.data.notes.ReminderRepeat
+import com.dristi.app.data.scheduler.DeviceItemKind
+import com.dristi.app.data.scheduler.DeviceItemStatus
+import com.dristi.app.data.scheduler.TaskRepository
 import com.dristi.app.domain.tools.SpecialAccess
 import com.dristi.app.domain.tools.Tool
 import com.dristi.app.domain.tools.ToolPermissions
 import com.dristi.app.domain.tools.ToolResult
+import com.dristi.app.domain.tools.currentConversationId
 import com.dristi.app.domain.tools.schema.JsonSchema
 import com.dristi.app.platform.notes.ReminderScheduler
 import kotlinx.serialization.json.JsonObject
@@ -34,6 +38,7 @@ private fun NoteEntity.toSummaryJson(): JsonObject = buildJsonObject {
 class CreateReminderTool(
     private val noteRepository: NoteRepository,
     private val reminderScheduler: ReminderScheduler,
+    private val taskRepository: TaskRepository? = null,
 ) : Tool {
     override val name = "create_reminder"
     override val permissionId = ToolPermissions.CLOCK_REMINDERS
@@ -61,8 +66,21 @@ class CreateReminderTool(
             ?: return ToolResult.Failure(AppError.InvalidArguments(name, "Invalid ISO-8601 timestamp 'at'"))
         val repeat = ReminderRepeat.parse((args["repeat"] as? JsonPrimitive)?.contentOrNull)
 
-        val created = noteRepository.createNote(title = title, body = noteText, remindAt = remindAt, repeat = repeat)
+        val created = noteRepository.createNote(
+            title = title,
+            body = noteText,
+            remindAt = remindAt,
+            repeat = repeat,
+            conversationId = currentConversationId(),
+        )
         reminderScheduler.schedule(created)
+        taskRepository?.recordDeviceItem(
+            kind = DeviceItemKind.REMINDER,
+            title = created.title,
+            timeMs = remindAt,
+            externalId = created.id,
+            conversationId = created.conversationId,
+        )
         return ToolResult.Success(
             buildJsonObject {
                 put("status", "scheduled")
@@ -127,6 +145,7 @@ class SnoozeReminderTool(
 class CompleteReminderTool(
     private val noteRepository: NoteRepository,
     private val reminderScheduler: ReminderScheduler,
+    private val taskRepository: TaskRepository? = null,
 ) : Tool {
     override val name = "complete_reminder"
     override val permissionId = ToolPermissions.CLOCK_REMINDERS
@@ -145,6 +164,11 @@ class CompleteReminderTool(
         reminderScheduler.cancel(id)
         val updated = noteRepository.completeReminder(id)
             ?: return ToolResult.Failure(AppError.ToolFailed(name, "Reminder '$id' not found"))
+        taskRepository?.markDeviceItemStatusByExternal(
+            kind = DeviceItemKind.REMINDER,
+            externalId = id,
+            status = DeviceItemStatus.DONE,
+        )
         return ToolResult.Success(updated.toSummaryJson().toString())
     }
 }
@@ -152,6 +176,7 @@ class CompleteReminderTool(
 class DeleteReminderTool(
     private val noteRepository: NoteRepository,
     private val reminderScheduler: ReminderScheduler,
+    private val taskRepository: TaskRepository? = null,
 ) : Tool {
     override val name = "delete_reminder"
     override val permissionId = ToolPermissions.CLOCK_REMINDERS
@@ -169,6 +194,11 @@ class DeleteReminderTool(
             ?: return ToolResult.Failure(AppError.InvalidArguments(name, "Missing 'id'"))
         reminderScheduler.cancel(id)
         noteRepository.deleteNote(id)
+        taskRepository?.markDeviceItemStatusByExternal(
+            kind = DeviceItemKind.REMINDER,
+            externalId = id,
+            status = DeviceItemStatus.CANCELLED,
+        )
         return ToolResult.Success("Deleted reminder $id.")
     }
 }
@@ -201,6 +231,7 @@ class GetNextAlarmTool(
 class CreateNoteTool(
     private val noteRepository: NoteRepository,
     private val reminderScheduler: ReminderScheduler,
+    private val taskRepository: TaskRepository? = null,
 ) : Tool {
     override val name = "create_note"
     override val permissionId = ToolPermissions.NOTES_MANAGE
@@ -231,9 +262,22 @@ class CreateNoteTool(
             null
         }
         val repeat = ReminderRepeat.parse((args["repeat"] as? JsonPrimitive)?.contentOrNull)
-        val created = noteRepository.createNote(title = title, body = body, remindAt = remindAt, repeat = repeat)
+        val created = noteRepository.createNote(
+            title = title,
+            body = body,
+            remindAt = remindAt,
+            repeat = repeat,
+            conversationId = currentConversationId(),
+        )
         if (remindAt != null) {
             reminderScheduler.schedule(created)
+            taskRepository?.recordDeviceItem(
+                kind = DeviceItemKind.REMINDER,
+                title = created.title,
+                timeMs = remindAt,
+                externalId = created.id,
+                conversationId = created.conversationId,
+            )
         }
         return ToolResult.Success(created.toSummaryJson().toString())
     }
@@ -328,6 +372,7 @@ class UpdateNoteTool(
 class DeleteNoteTool(
     private val noteRepository: NoteRepository,
     private val reminderScheduler: ReminderScheduler,
+    private val taskRepository: TaskRepository? = null,
 ) : Tool {
     override val name = "delete_note"
     override val permissionId = ToolPermissions.NOTES_MANAGE
@@ -345,6 +390,11 @@ class DeleteNoteTool(
             ?: return ToolResult.Failure(AppError.InvalidArguments(name, "Missing 'id'"))
         reminderScheduler.cancel(id)
         noteRepository.deleteNote(id)
+        taskRepository?.markDeviceItemStatusByExternal(
+            kind = DeviceItemKind.REMINDER,
+            externalId = id,
+            status = DeviceItemStatus.CANCELLED,
+        )
         return ToolResult.Success("Deleted note $id.")
     }
 }
@@ -352,6 +402,7 @@ class DeleteNoteTool(
 class SetNoteReminderTool(
     private val noteRepository: NoteRepository,
     private val reminderScheduler: ReminderScheduler,
+    private val taskRepository: TaskRepository? = null,
 ) : Tool {
     override val name = "set_note_reminder"
     override val permissionId = ToolPermissions.NOTES_MANAGE
@@ -377,6 +428,18 @@ class SetNoteReminderTool(
         val updated = noteRepository.setReminder(id, remindAt, repeat)
             ?: return ToolResult.Failure(AppError.ToolFailed(name, "Note '$id' not found"))
         reminderScheduler.schedule(updated)
+        taskRepository?.markDeviceItemStatusByExternal(
+            kind = DeviceItemKind.REMINDER,
+            externalId = updated.id,
+            status = DeviceItemStatus.CANCELLED,
+        )
+        taskRepository?.recordDeviceItem(
+            kind = DeviceItemKind.REMINDER,
+            title = updated.title,
+            timeMs = remindAt,
+            externalId = updated.id,
+            conversationId = updated.conversationId,
+        )
         return ToolResult.Success(updated.toSummaryJson().toString())
     }
 }
@@ -384,6 +447,7 @@ class SetNoteReminderTool(
 class ClearNoteReminderTool(
     private val noteRepository: NoteRepository,
     private val reminderScheduler: ReminderScheduler,
+    private val taskRepository: TaskRepository? = null,
 ) : Tool {
     override val name = "clear_note_reminder"
     override val permissionId = ToolPermissions.NOTES_MANAGE
@@ -402,6 +466,11 @@ class ClearNoteReminderTool(
         reminderScheduler.cancel(id)
         val updated = noteRepository.clearReminder(id)
             ?: return ToolResult.Failure(AppError.ToolFailed(name, "Note '$id' not found"))
+        taskRepository?.markDeviceItemStatusByExternal(
+            kind = DeviceItemKind.REMINDER,
+            externalId = id,
+            status = DeviceItemStatus.CANCELLED,
+        )
         return ToolResult.Success(updated.toSummaryJson().toString())
     }
 }

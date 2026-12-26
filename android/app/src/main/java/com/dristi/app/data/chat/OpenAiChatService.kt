@@ -27,6 +27,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -179,17 +181,31 @@ class OpenAiChatService(
                 return@flow
             }
 
-            // Append assistant message with tool_calls before executing tools.
+            // Normalize tool_call IDs once so assistant.tool_calls and role="tool" always match.
+            val normalizedCalls = requestedCalls.map { call ->
+                val resolvedId = call.id.ifBlank { "call_${UUID.randomUUID().toString().take(8)}" }
+                call.copy(
+                    id = resolvedId,
+                    type = call.type.ifBlank { "function" },
+                    function = call.function.copy(
+                        name = call.function.name.trim(),
+                        arguments = call.function.arguments.trim().ifEmpty { "{}" },
+                    ),
+                )
+            }
+
+            // Append assistant message with tool_calls (preserving reasoning_content when provided).
             workingMessages += ChatCompletionMessage(
                 role = "assistant",
                 content = extracted.content.ifBlank { null },
-                toolCalls = requestedCalls,
+                reasoningContent = assistantMessage.reasoningContent?.takeIf { it.isNotBlank() },
+                toolCalls = normalizedCalls,
             )
 
-            for (call in requestedCalls) {
-                val callId = call.id.ifBlank { "call_${UUID.randomUUID().toString().take(8)}" }
-                val toolName = call.function.name.trim()
-                val argsJson = call.function.arguments.trim().ifEmpty { "{}" }
+            for (call in normalizedCalls) {
+                val callId = call.id
+                val toolName = call.function.name
+                val argsJson = call.function.arguments
 
                 emit(
                     ChatEvent.ToolCallStarted(
@@ -218,7 +234,6 @@ class OpenAiChatService(
                 workingMessages += ChatCompletionMessage(
                     role = "tool",
                     toolCallId = callId,
-                    name = toolName,
                     content = record.resultText,
                 )
             }
@@ -250,7 +265,8 @@ class OpenAiChatService(
             if (response.status.value in 200..299) {
                 TransportResult.Ok(rawBody)
             } else {
-                Log.w(TAG, "Chat request failed with HTTP ${response.status.value}")
+                val snippet = rawBody.replace(Regex("\\s+"), " ").trim().take(500)
+                Log.w(TAG, "Chat request failed with HTTP ${response.status.value}: $snippet")
                 TransportResult.Error(
                     mapHttpError(
                         status = response.status,
@@ -495,17 +511,19 @@ data class ChatCompletionMessage(
     val name: String? = null,
 )
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class ChatToolCall(
-    val id: String = "",
-    val type: String = "function",
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS) val id: String = "",
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS) val type: String = "function",
     val function: ChatToolCallFunction,
 )
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class ChatToolCallFunction(
     val name: String,
-    val arguments: String = "{}",
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS) val arguments: String = "{}",
 )
 
 @Serializable

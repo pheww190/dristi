@@ -485,4 +485,39 @@
     <string name="calendar_upcoming_title">Upcoming</string>
     <string name="calendar_upcoming_empty">No upcoming events</string>
     <string name="calendar_permission_prompt">Grant calendar permission to see upcoming events</string>
+
+    <!-- Phase D: Lively STT Mode & Continue in Lively -->
+    <string name="settings_voice_stt_mode_title">Speech transcription mode</string>
+    <string name="settings_voice_stt_mode_transcribe">Transcribe (native script)</string>
+    <string name="settings_voice_stt_mode_transcribe_desc">Keeps spoken text in the language\'s native script</string>
+    <string name="settings_voice_stt_mode_codemix">Code-mix (English + native)</string>
+    <string name="settings_voice_stt_mode_codemix_desc">Keeps English words in English and the rest in native script</string>
+    <string name="chat_continue_in_lively">Continue in Lively</string>
+    <string name="chat_menu_more">More options</string>
+    <string name="chat_menu_files">Files in this chat</string>
+    <string name="chat_menu_schedules">Schedules from this chat</string>
+    <string name="chat_files_empty">No files attached to this chat yet.</string>
+    <string name="chat_files_upload">Upload file</string>
+    <string name="chat_files_ask">Ask</string>
+    <string name="chat_schedules_empty">No schedules or reminders created from this chat yet.</string>
+    <string name="chat_schedules_open_all">Open Scheduled Tasks</string>
+    <string name="chat_schedules_section_ai">AI tasks</string>
+    <string name="chat_schedules_section_offline">Offline tasks</string>
+    <string name="chat_schedules_section_device">On this device</string>
+    <string name="chat_schedules_section_notes">Notes &amp; reminders</string>
+
+    <!-- Phase D: On this device -->
+    <string name="device_items_title">On this device</string>
+    <string name="device_items_empty">No active device items set by Dristi.</string>
+    <string name="device_item_kind_alarm">Alarm</string>
+    <string name="device_item_kind_timer">Timer</string>
+    <string name="device_item_kind_calendar">Event</string>
+    <string name="device_item_kind_reminder">Reminder</string>
+    <string name="device_item_action_dismiss">Dismiss</string>
+    <string name="device_item_action_delete">Delete</string>
+    <string name="device_item_action_open_clock">Open Clock</string>
+    <string name="cd_lively_change_voice">Change voice</string>
+    <string name="lively_voice_picker_title">Choose voice</string>
+    <string name="lively_voice_preview">Preview</string>
+    <string name="lively_voice_stop_preview">Stop preview</string>
 </resources>

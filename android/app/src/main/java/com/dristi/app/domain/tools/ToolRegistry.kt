@@ -46,7 +46,11 @@ class ToolRegistry(
         val tool = byName[name]
             ?: return ToolResult.Failure(AppError.InvalidArguments(name, "Unknown tool"))
 
-        if (origin == ToolOrigin.AGENT && !permissionGate.isEnabled(tool.permissionId)) {
+        if (
+            origin == ToolOrigin.AGENT &&
+            tool.permissionId != ToolPermissions.NONE &&
+            !permissionGate.isEnabled(tool.permissionId)
+        ) {
             return ToolResult.Failure(AppError.PermissionDenied(tool.permissionId))
         }
 

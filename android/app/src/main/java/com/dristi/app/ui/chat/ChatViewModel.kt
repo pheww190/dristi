@@ -17,10 +17,17 @@ import com.dristi.app.data.documents.DocumentEntity
 import com.dristi.app.data.documents.DocumentRepository
 import com.dristi.app.data.documents.DocumentSource
 import com.dristi.app.data.documents.DocumentStatus
+import com.dristi.app.data.notes.NoteEntity
+import com.dristi.app.data.notes.NoteRepository
+import com.dristi.app.data.scheduler.DeviceItemEntity
+import com.dristi.app.data.scheduler.OfflineTaskEntity
+import com.dristi.app.data.scheduler.ScheduledTaskEntity
+import com.dristi.app.data.scheduler.TaskRepository
 import com.dristi.app.data.settings.SettingsRepository
 import com.dristi.app.domain.chat.ChatEvent
 import com.dristi.app.domain.chat.ChatService
 import com.dristi.app.domain.lively.SttEngine
+import com.dristi.app.domain.tools.ActiveConversationElement
 import com.dristi.app.platform.documents.DocumentPreprocessor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -54,6 +61,11 @@ data class ChatUiState(
     val micPermissionDeniedBanner: Boolean = false,
     val attachedDocument: DocumentEntity? = null,
     val isAttachingDocument: Boolean = false,
+    val chatDocuments: List<DocumentEntity> = emptyList(),
+    val chatScheduledTasks: List<ScheduledTaskEntity> = emptyList(),
+    val chatOfflineTasks: List<OfflineTaskEntity> = emptyList(),
+    val chatDeviceItems: List<DeviceItemEntity> = emptyList(),
+    val chatNotes: List<NoteEntity> = emptyList(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -64,6 +76,8 @@ class ChatViewModel(
     private val chatService: ChatService,
     private val documentRepository: DocumentRepository? = null,
     private val documentPreprocessor: DocumentPreprocessor? = null,
+    private val taskRepository: TaskRepository? = null,
+    private val noteRepository: NoteRepository? = null,
 ) : ViewModel() {
 
     private val activeConversationId = MutableStateFlow<String?>(null)
@@ -89,6 +103,60 @@ class ChatViewModel(
         viewModelScope.launch {
             settingsRepository.sttEngine.collectLatest { engine ->
                 _uiState.update { it.copy(sttEngine = engine) }
+            }
+        }
+
+        if (documentRepository != null) {
+            viewModelScope.launch {
+                activeConversationId
+                    .flatMapLatest { id ->
+                        if (id == null) flowOf(emptyList()) else documentRepository.observeByConversation(id)
+                    }
+                    .collectLatest { docs ->
+                        _uiState.update { it.copy(chatDocuments = docs) }
+                    }
+            }
+        }
+
+        if (taskRepository != null) {
+            viewModelScope.launch {
+                activeConversationId
+                    .flatMapLatest { id ->
+                        if (id == null) flowOf(emptyList()) else taskRepository.observeScheduledTasksByConversation(id)
+                    }
+                    .collectLatest { list ->
+                        _uiState.update { it.copy(chatScheduledTasks = list) }
+                    }
+            }
+            viewModelScope.launch {
+                activeConversationId
+                    .flatMapLatest { id ->
+                        if (id == null) flowOf(emptyList()) else taskRepository.observeOfflineTasksByConversation(id)
+                    }
+                    .collectLatest { list ->
+                        _uiState.update { it.copy(chatOfflineTasks = list) }
+                    }
+            }
+            viewModelScope.launch {
+                activeConversationId
+                    .flatMapLatest { id ->
+                        if (id == null) flowOf(emptyList()) else taskRepository.observeDeviceItemsByConversation(id)
+                    }
+                    .collectLatest { list ->
+                        _uiState.update { it.copy(chatDeviceItems = list) }
+                    }
+            }
+        }
+
+        if (noteRepository != null) {
+            viewModelScope.launch {
+                activeConversationId
+                    .flatMapLatest { id ->
+                        if (id == null) flowOf(emptyList()) else noteRepository.observeByConversation(id)
+                    }
+                    .collectLatest { list ->
+                        _uiState.update { it.copy(chatNotes = list) }
+                    }
             }
         }
 
@@ -263,6 +331,12 @@ class ChatViewModel(
         val preprocessor = documentPreprocessor ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isAttachingDocument = true, dictationError = null) }
+            val conversationId = activeConversationId.value ?: run {
+                val created = chatRepository.createConversation()
+                activeConversationId.value = created.id
+                _uiState.update { it.copy(conversationId = created.id, title = created.title) }
+                created.id
+            }
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val prepared = preprocessor.prepareFromUri(uri)
@@ -271,6 +345,7 @@ class ChatViewModel(
                         file = prepared.file,
                         mimeType = prepared.mimeType,
                         source = DocumentSource.PICKER,
+                        conversationId = conversationId,
                     )
                 }
             }
@@ -299,6 +374,16 @@ class ChatViewModel(
 
     fun clearAttachedDocument() {
         _uiState.update { it.copy(attachedDocument = null) }
+    }
+
+    fun deleteChatDocument(id: String) {
+        val repo = documentRepository ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repo.deleteDocument(id) }
+            if (_uiState.value.attachedDocument?.id == id) {
+                _uiState.update { it.copy(attachedDocument = null) }
+            }
+        }
     }
 
     fun sendMessage() {
@@ -388,6 +473,7 @@ class ChatViewModel(
         var currentReasoning: String? = null
         val liveToolCalls = mutableListOf<ToolCallRecord>()
 
+        withContext(ActiveConversationElement(conversationId)) {
         chatService.send(history).collect { event ->
             when (event) {
                 ChatEvent.Started -> Unit
@@ -501,6 +587,7 @@ class ChatViewModel(
                 }
             }
         }
+        }
     }
 
     class Factory(
@@ -510,6 +597,8 @@ class ChatViewModel(
         private val chatService: ChatService,
         private val documentRepository: DocumentRepository? = null,
         private val documentPreprocessor: DocumentPreprocessor? = null,
+        private val taskRepository: TaskRepository? = null,
+        private val noteRepository: NoteRepository? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -520,6 +609,8 @@ class ChatViewModel(
                 chatService,
                 documentRepository,
                 documentPreprocessor,
+                taskRepository,
+                noteRepository,
             ) as T
     }
 

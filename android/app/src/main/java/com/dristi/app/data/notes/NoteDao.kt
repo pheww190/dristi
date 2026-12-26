@@ -35,6 +35,12 @@ interface NoteDao {
     @Query("SELECT * FROM notes ORDER BY updatedAt DESC")
     suspend fun getAll(): List<NoteEntity>
 
+    @Query("SELECT * FROM notes WHERE conversationId = :conversationId ORDER BY updatedAt DESC")
+    fun observeByConversation(conversationId: String): Flow<List<NoteEntity>>
+
+    @Query("SELECT * FROM notes WHERE conversationId = :conversationId ORDER BY updatedAt DESC")
+    suspend fun getByConversation(conversationId: String): List<NoteEntity>
+
     @Query("SELECT * FROM notes WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): NoteEntity?
 

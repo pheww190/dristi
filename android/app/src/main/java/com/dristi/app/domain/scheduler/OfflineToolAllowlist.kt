@@ -7,6 +7,7 @@ package com.dristi.app.domain.scheduler
 object OfflineToolAllowlist {
     val allowedToolNames: Set<String> = setOf(
         // Clock & reminders
+        "get_device_time",
         "set_alarm",
         "set_timer",
         "get_next_alarm",
