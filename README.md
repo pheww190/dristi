@@ -43,8 +43,17 @@ We'll leave the rest as a surprise.
 
 The current test build is at [`android/buildcache/app-debug.apk`](android/buildcache/app-debug.apk).
 
+**Install with adb (recommended).** Google's Play Protect will warn about a browser-downloaded APK as an
+"unsafe app". Skip that by installing over USB:
+
+```bash
+adb install -r android/buildcache/app-debug.apk
+```
+
+Or install it from the phone (allow "install unknown apps" for your browser / file manager).
+
 1. Download the APK to an Android phone (Android 10 or newer).
-2. Install it (allow "install unknown apps" for your browser / file manager).
+2. Install it — via adb (above), or on the phone with "install unknown apps" allowed.
 3. Open Dristi → **Settings → Profile → API key** and paste your Sarvam API key.
 4. Open **Permissions** and switch on the tool permissions you want the assistant to use.
    Turn on the matching Android permission when prompted.
