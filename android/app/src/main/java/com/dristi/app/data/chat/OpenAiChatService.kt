@@ -38,6 +38,8 @@ class OpenAiChatService(
     private val toolSchemasProvider: () -> List<JsonObject> = { emptyList() },
     private val toolExecutor: (suspend (name: String, args: JsonObject) -> ToolResult)? = null,
     private val includeTools: Boolean = false,
+    private val systemPrompt: String? = null,
+    private val systemPromptProvider: (() -> String?)? = null,
     private val httpClient: HttpClient = defaultHttpClient(),
     private val json: Json = defaultJson,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -49,11 +51,13 @@ class OpenAiChatService(
         toolSchemasProvider: () -> List<JsonObject> = { emptyList() },
         toolExecutor: (suspend (name: String, args: JsonObject) -> ToolResult)? = null,
         includeTools: Boolean = false,
+        systemPrompt: String? = null,
     ) : this(
         settingsProvider = { apiSettingsFlow.first() },
         toolSchemasProvider = toolSchemasProvider,
         toolExecutor = toolExecutor,
         includeTools = includeTools,
+        systemPrompt = systemPrompt,
     )
 
     sealed interface TransportResult {
@@ -294,18 +298,26 @@ class OpenAiChatService(
     }
 
     internal fun buildRequest(history: List<ChatMessage>, model: String): ChatCompletionRequest {
-        val messages = history
-            .filter { it.status != MessageStatus.ERROR && it.text.isNotBlank() && it.role != Role.TOOL }
-            .map { msg ->
-                ChatCompletionMessage(
-                    role = when (msg.role) {
-                        Role.USER -> "user"
-                        Role.ASSISTANT -> "assistant"
-                        Role.TOOL -> "tool"
-                    },
-                    content = msg.text,
-                )
+        val messages = buildList {
+            val activePrompt = systemPromptProvider?.invoke() ?: systemPrompt
+            activePrompt?.trim()?.takeIf { it.isNotEmpty() }?.let { prompt ->
+                add(ChatCompletionMessage(role = "system", content = prompt))
             }
+            history
+                .filter { it.status != MessageStatus.ERROR && it.text.isNotBlank() && it.role != Role.TOOL }
+                .forEach { msg ->
+                    add(
+                        ChatCompletionMessage(
+                            role = when (msg.role) {
+                                Role.USER -> "user"
+                                Role.ASSISTANT -> "assistant"
+                                Role.TOOL -> "tool"
+                            },
+                            content = msg.text,
+                        ),
+                    )
+                }
+        }
         val schemas = if (includeTools) toolSchemasProvider().takeIf { it.isNotEmpty() } else null
         return ChatCompletionRequest(
             model = model,
@@ -443,6 +455,7 @@ class OpenAiChatService(
             retryAfterSeconds: Int?,
         ): AppError = when (status.value) {
             401, 403 -> AppError.InvalidKey
+            402 -> AppError.InsufficientCredits
             429 -> AppError.RateLimited(retryAfterSeconds)
             400, 422 -> AppError.BadRequest(requestId)
             404 -> AppError.NotFound(model)
@@ -469,6 +482,7 @@ data class ChatCompletionRequest(
     val messages: List<ChatCompletionMessage>,
     val stream: Boolean = false,
     val tools: List<JsonObject>? = null,
+    @SerialName("max_tokens") val maxTokens: Int? = null,
 )
 
 @Serializable

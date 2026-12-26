@@ -8,6 +8,7 @@ import com.dristi.app.domain.tools.ToolPermissions
 fun AppError.errorCode(): String = when (this) {
     AppError.MissingKey -> "MissingKey"
     AppError.InvalidKey -> "InvalidKey"
+    AppError.InsufficientCredits -> "InsufficientCredits"
     is AppError.RateLimited -> "RateLimited"
     is AppError.BadRequest -> "BadRequest"
     is AppError.NotFound -> "NotFound"
@@ -21,11 +22,15 @@ fun AppError.errorCode(): String = when (this) {
     is AppError.SpecialAccessMissing -> "SpecialAccessMissing(${access.name})"
     is AppError.ToolFailed -> "ToolFailed($tool)"
     is AppError.InvalidArguments -> "InvalidArguments($tool)"
+    is AppError.AudioRecordError -> "AudioRecordError"
+    is AppError.AudioPlaybackError -> "AudioPlaybackError"
+    is AppError.VoiceServiceError -> "VoiceServiceError($service${code?.let { ":$it" }.orEmpty()})"
 }
 
 fun AppError.toUserMessage(context: Context): String = when (this) {
     AppError.MissingKey -> context.getString(R.string.err_missing_key)
     AppError.InvalidKey -> context.getString(R.string.err_invalid_key)
+    AppError.InsufficientCredits -> context.getString(R.string.err_insufficient_credits)
     is AppError.RateLimited -> {
         if (retryAfterSeconds != null) {
             context.getString(R.string.err_rate_limited_seconds, retryAfterSeconds)
@@ -95,4 +100,25 @@ fun AppError.toUserMessage(context: Context): String = when (this) {
     }
     is AppError.ToolFailed -> context.getString(R.string.err_tool_failed, tool, reason)
     is AppError.InvalidArguments -> context.getString(R.string.err_invalid_args, tool, detail)
+    is AppError.AudioRecordError -> {
+        if (!reason.isNullOrBlank()) {
+            context.getString(R.string.err_audio_record, reason)
+        } else {
+            context.getString(R.string.err_audio_record_generic)
+        }
+    }
+    is AppError.AudioPlaybackError -> {
+        if (!reason.isNullOrBlank()) {
+            context.getString(R.string.err_audio_playback, reason)
+        } else {
+            context.getString(R.string.err_audio_playback_generic)
+        }
+    }
+    is AppError.VoiceServiceError -> {
+        if (code != null) {
+            context.getString(R.string.err_voice_service_code, service, code, message)
+        } else {
+            context.getString(R.string.err_voice_service, service, message)
+        }
+    }
 }

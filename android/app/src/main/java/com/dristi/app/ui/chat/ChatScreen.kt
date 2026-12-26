@@ -1,5 +1,9 @@
 package com.dristi.app.ui.chat
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,14 +42,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -54,13 +62,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dristi.app.R
 import com.dristi.app.data.chat.MessageStatus
+import com.dristi.app.domain.voice.VoiceSessionState
 import com.dristi.app.ui.components.AssistantAvatar
 import com.dristi.app.ui.components.ErrorBanner
 import com.dristi.app.ui.components.MessageBubble
 import com.dristi.app.ui.components.ToolTraceDropdown
 import com.dristi.app.ui.components.TypingBubble
+import com.dristi.app.ui.components.VoiceSessionBar
 import com.dristi.app.ui.history.HistoryDrawerContent
 import com.dristi.app.ui.theme.DristiRadii
 import com.dristi.app.ui.theme.LocalIsDarkTheme
@@ -82,10 +96,60 @@ fun ChatScreen(
     onOpenScheduledTasks: () -> Unit,
     onOpenLively: () -> Unit,
     onOpenSettings: () -> Unit,
+    onStartVoiceClick: () -> Unit = {},
+    onStopVoiceClick: () -> Unit = {},
+    onDismissVoiceBar: () -> Unit = {},
+    onToggleVoiceOutputMode: () -> Unit = {},
+    onMicPermissionDenied: () -> Unit = {},
+    onDismissMicPermissionBanner: () -> Unit = {},
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+
+    val isVoiceActive = uiState.voice.state.isActive
+    val showVoiceBar = isVoiceActive || uiState.voice.state == VoiceSessionState.ERROR
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            onStartVoiceClick()
+        } else {
+            onMicPermissionDenied()
+        }
+    }
+
+    val handleMicClick: () -> Unit = {
+        if (isVoiceActive) {
+            onStopVoiceClick()
+        } else {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                onStartVoiceClick()
+            } else {
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+    }
+
+    val currentIsVoiceActive by rememberUpdatedState(isVoiceActive)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && currentIsVoiceActive) {
+                onStopVoiceClick()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     val showTyping = uiState.isSending && uiState.messages.firstOrNull()?.status != MessageStatus.STREAMING
 
@@ -178,10 +242,26 @@ fun ChatScreen(
                             onClick = onOpenSettings,
                         )
                     }
+                    if (uiState.micPermissionDeniedBanner) {
+                        ErrorBanner(
+                            message = stringResource(R.string.voice_mic_permission_denied),
+                            onClick = onDismissMicPermissionBanner,
+                        )
+                    }
+                    if (showVoiceBar) {
+                        VoiceSessionBar(
+                            snapshot = uiState.voice,
+                            onStopClick = onDismissVoiceBar,
+                            onRetryClick = handleMicClick,
+                            onToggleOutputMode = onToggleVoiceOutputMode,
+                        )
+                    }
                     ChatComposer(
                         value = uiState.input,
                         isSending = uiState.isSending,
+                        isVoiceActive = isVoiceActive,
                         onValueChange = onInputChange,
+                        onMicClick = handleMicClick,
                         onSendClick = onSendClick,
                     )
                 }
@@ -271,7 +351,9 @@ fun ChatScreen(
 private fun ChatComposer(
     value: String,
     isSending: Boolean,
+    isVoiceActive: Boolean,
     onValueChange: (String) -> Unit,
+    onMicClick: () -> Unit,
     onSendClick: () -> Unit,
 ) {
     val canSend = value.isNotBlank() && !isSending
@@ -344,14 +426,29 @@ private fun ChatComposer(
                 Spacer(modifier = Modifier.weight(1f))
 
                 IconButton(
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier.size(48.dp),
+                    onClick = onMicClick,
+                    enabled = true,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isVoiceActive) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                        ),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_mic),
-                        contentDescription = stringResource(R.string.cd_voice_input),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                        contentDescription = stringResource(
+                            if (isVoiceActive) R.string.cd_voice_stop else R.string.cd_voice_start,
+                        ),
+                        tint = if (isVoiceActive) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         modifier = Modifier.size(24.dp),
                     )
                 }
