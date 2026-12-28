@@ -47,15 +47,26 @@ class VisionContextHolder {
     var lastVisionEntry: VisionMemoryEntry? = null
         private set
 
+    private val _liveSceneSummary = MutableStateFlow<String?>(null)
+    val liveSceneSummary: StateFlow<String?> = _liveSceneSummary.asStateFlow()
+
     private val lock = Any()
     private val recentTurns = ArrayDeque<String>()
 
     fun updateSource(source: VisualSource) {
         _source.value = source
+        if (source == VisualSource.NONE) {
+            _liveSceneSummary.value = null
+        }
     }
 
     fun updateModel(model: VisionModel) {
         _model.value = model
+    }
+
+    fun updateLiveScene(summary: String?) {
+        val cleaned = summary?.trim()?.take(MAX_SCENE_SUMMARY_CHARS)?.takeIf { it.isNotEmpty() }
+        _liveSceneSummary.value = cleaned
     }
 
     fun registerFrameProvider(provider: (suspend () -> CapturedVisualFrame?)?) {
@@ -107,6 +118,7 @@ class VisionContextHolder {
 
     fun clear() {
         _source.value = VisualSource.NONE
+        _liveSceneSummary.value = null
         frameProvider = null
         lastVisionEntry = null
         synchronized(lock) { recentTurns.clear() }
@@ -115,5 +127,6 @@ class VisionContextHolder {
     companion object {
         private const val MAX_RECENT_TURNS = 6
         private const val MAX_TURN_CHARS = 240
+        private const val MAX_SCENE_SUMMARY_CHARS = 180
     }
 }

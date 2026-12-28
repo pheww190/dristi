@@ -14,6 +14,8 @@ enum class RouteIntent {
     RESEARCH,
     CALL,
     LANGUAGE_SWITCH,
+    VISION,
+    AUDIO,
 }
 
 /**

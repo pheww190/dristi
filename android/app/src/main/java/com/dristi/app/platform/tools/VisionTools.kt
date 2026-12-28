@@ -27,9 +27,9 @@ class SeeTool(
 ) : Tool {
     override val name: String = "see"
     override val description: String =
-        "Look at the active camera feed, screen share, or selected photo to answer a specific question " +
-            "about what is visible. Use mode='read' when you need verbatim text (for example before " +
-            "calling translate_text). Never asks to describe the whole screen unless the user asks."
+        "Look at the active live camera feed (fresh frame every call), live screen share, or selected photo " +
+            "to answer a specific question about what is visible NOW. Use mode='read' when you need verbatim " +
+            "text (for example before calling translate_text). Never describe the whole screen unless the user asks."
     override val params: JsonObject = JsonSchema.objectSchema(
         properties = mapOf(
             "question" to JsonSchema.stringProp("The specific question to answer about the visible view"),
@@ -77,9 +77,9 @@ class ReadTextTool(
 ) : Tool {
     override val name: String = "read_text"
     override val description: String =
-        "Read and return the visible text verbatim from the active camera, screen share, or photo " +
-            "without describing layout or background. Call this before translate_text when the user " +
-            "says 'translate this' or 'what does this say?'."
+        "Read and return only the relevant visible text verbatim from the active camera, screen share, or photo " +
+            "without describing layout, UI chrome, or background. Pass `hint` whenever asking about a specific " +
+            "part of the view. Call this before translate_text when the user says 'translate this' or 'what does this say?'."
     override val params: JsonObject = JsonSchema.objectSchema(
         properties = mapOf(
             "hint" to JsonSchema.stringProp("Optional hint about which part of the view contains the text"),
@@ -93,9 +93,9 @@ class ReadTextTool(
     override suspend fun execute(args: JsonObject): ToolResult {
         val hint = args["hint"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         val question = if (hint.isNotEmpty()) {
-            "Read the text related to: $hint"
+            "Read ONLY the main/highlighted visible text related to: $hint. Omit unrelated UI banners, ratings, status bars, and nav bars."
         } else {
-            "Read the clearly visible text verbatim."
+            "Read ONLY the main, highlighted, or centred clearly visible text verbatim. Omit unrelated app navigation, status bars, star ratings, ads, and download badges."
         }
         return executeVisionQuery(
             visionClient = visionClient,
@@ -108,6 +108,30 @@ class ReadTextTool(
     }
 }
 
+/**
+ * K3: Trims overly verbose OCR dumps so the voice LLM focuses on the main/highlighted content
+ * instead of reading an entire cluttered screen aloud.
+ */
+internal fun trimReadTextOutput(raw: String, maxChars: Int = READ_TEXT_MAX_CHARS): String {
+    val normalized = raw
+        .lines()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .joinToString("\n")
+    if (normalized.length <= maxChars) return normalized
+    val cut = normalized.take(maxChars)
+    val boundary = maxOf(
+        cut.lastIndexOf('\n'),
+        cut.lastIndexOf('.'),
+        cut.lastIndexOf('।'),
+        cut.lastIndexOf(' '),
+    )
+    val trimmed = if (boundary > maxChars / 2) cut.substring(0, boundary).trimEnd() else cut.trimEnd()
+    return "$trimmed…"
+}
+
+private const val READ_TEXT_MAX_CHARS = 600
+
 private suspend fun executeVisionQuery(
     visionClient: SarvamVisionClient,
     visionContext: VisionContextHolder,
@@ -119,7 +143,7 @@ private suspend fun executeVisionQuery(
     val activeSource = visionContext.source.value
     if (activeSource == VisualSource.NONE) {
         return ToolResult.Failure(
-            AppError.BadRequest("No camera, screen share, or photo is active right now. Turn on Camera, Screen, or Photo in Lively first."),
+            AppError.BadRequest("No visual source is active."),
         )
     }
 
@@ -127,9 +151,9 @@ private suspend fun executeVisionQuery(
         ?: return ToolResult.Failure(
             AppError.BadRequest(
                 when (activeSource) {
-                    VisualSource.CAMERA -> "Camera frame is not ready yet — try again in a moment."
-                    VisualSource.SCREEN -> "Screen share frame is not ready yet — try again in a moment."
-                    VisualSource.PHOTO -> "No photo is selected."
+                    VisualSource.CAMERA -> "Camera is still starting — try again in a moment."
+                    VisualSource.SCREEN -> "Screen frame is still loading — try again in a moment."
+                    VisualSource.PHOTO -> "No photo is currently loaded."
                     VisualSource.NONE -> "No visual source is active."
                 },
             ),
@@ -140,8 +164,9 @@ private suspend fun executeVisionQuery(
 
     val chosenModel = modelOverride ?: frame.model
     val recentTurns = visionContext.snapshotRecentTurns()
-    val previousAnswer = visionContext.lastVisionEntry?.answer
 
+    // P2: Never inject the previous vision answer into the vision prompt so every call
+    // inspects the CURRENT frame freshly instead of repeating an older snapshot.
     return when (
         val result = visionClient.analyzeFrame(
             apiKey = apiKey,
@@ -149,19 +174,24 @@ private suspend fun executeVisionQuery(
             prompt = question,
             model = chosenModel,
             recentContext = recentTurns,
-            lastVisionAnswer = previousAnswer,
+            lastVisionAnswer = null,
             mode = mode,
         )
     ) {
         is AppResult.Success -> {
+            val cleanedAnswer = if (mode == SarvamVisionClient.MODE_READ) {
+                trimReadTextOutput(result.value.answer)
+            } else {
+                result.value.answer
+            }
             visionContext.recordVisionAnswer(
                 question = question,
-                answer = result.value.answer,
+                answer = cleanedAnswer,
                 mode = mode,
                 model = result.value.model,
                 latencyMs = result.value.latencyMs,
             )
-            ToolResult.Success(result.value.answer)
+            ToolResult.Success(cleanedAnswer)
         }
         is AppResult.Failure -> ToolResult.Failure(result.error)
     }

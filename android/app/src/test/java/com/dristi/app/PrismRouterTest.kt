@@ -79,6 +79,26 @@ class PrismRouterTest {
                       }
                     }
                 """.trimIndent()
+                body.contains("recite this verse") || body.contains("transcribe this audio") -> """
+                    {
+                      "answers": {
+                        "intent": {
+                          "choice": "AUDIO",
+                          "probabilities": {"AUDIO": 0.94, "CHAT": 0.06}
+                        }
+                      }
+                    }
+                """.trimIndent()
+                body.contains("what is on my camera") -> """
+                    {
+                      "answers": {
+                        "intent": {
+                          "choice": "VISION",
+                          "probabilities": {"VISION": 0.95, "CHAT": 0.05}
+                        }
+                      }
+                    }
+                """.trimIndent()
                 else -> {
                     val err = """{"error":"server_error"}""".toByteArray()
                     ex.sendResponseHeaders(500, err.size.toLong())
@@ -215,12 +235,24 @@ class PrismRouterTest {
         val speakPlan = router.plan(
             com.dristi.app.domain.routing.TurnContext(text = "recite this verse"),
         )
+        assertEquals(RouteIntent.AUDIO, speakPlan.decision.intent)
         assertTrue("speak" in speakPlan.extraToolNames)
 
         val transcribePlan = router.plan(
             com.dristi.app.domain.routing.TurnContext(text = "transcribe this audio"),
         )
+        assertEquals(RouteIntent.AUDIO, transcribePlan.decision.intent)
         assertTrue("transcribe" in transcribePlan.extraToolNames)
+
+        val cameraPlan = router.plan(
+            com.dristi.app.domain.routing.TurnContext(
+                text = "what is on my camera",
+                visualSource = com.dristi.app.domain.vision.VisualSource.CAMERA,
+            ),
+        )
+        assertEquals(RouteIntent.VISION, cameraPlan.decision.intent)
+        assertEquals("gemma4", cameraPlan.models.visionModel)
+        assertTrue(cameraPlan.extraToolNames.containsAll(setOf("see", "read_text", "translate_text")))
     }
 
     private fun fakeTool(toolName: String): Tool = object : Tool {

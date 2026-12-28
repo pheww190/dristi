@@ -23,6 +23,7 @@ import com.dristi.app.data.vision.VisionModel
 import com.dristi.app.data.voice.SarvamVoiceConfig
 import com.dristi.app.domain.lively.LivelyAiMode
 import com.dristi.app.domain.vision.CapturedVisualFrame
+import com.dristi.app.domain.vision.LivePerceptionGate
 import com.dristi.app.domain.vision.VisionContextHolder
 import com.dristi.app.domain.vision.VisualSource
 import com.dristi.app.domain.voice.VoiceSessionManager
@@ -71,6 +72,10 @@ data class LivelyUiState(
     val lastCapturedThumbnail: Bitmap? = null,
     val lastVisionLatencyMs: Long? = null,
     val visionError: String? = null,
+    val livePerceptionEnabled: Boolean = true,
+    val isAutoLooking: Boolean = false,
+    val liveSceneSummary: String? = null,
+    val showTextInput: Boolean = false,
     val hasApiKey: Boolean = false,
     val conversationId: String? = null,
     val recentUserTranscript: String? = null,
@@ -120,6 +125,7 @@ class LivelyViewModel(
     private val screenCaptureManager: ScreenCaptureManager = ScreenCaptureManager(appContext),
     private val visionContextHolder: VisionContextHolder = VisionContextHolder(),
     initialConversationId: String? = null,
+    private val onStopExternalSpeech: (() -> Unit)? = null,
 ) : ViewModel() {
 
     private val conversationIdFlow = MutableStateFlow(initialConversationId?.takeIf { it.isNotBlank() })
@@ -136,12 +142,18 @@ class LivelyViewModel(
     private var wasSessionActive = false
     private var cameraSnapshotProvider: (() -> Bitmap?)? = null
     private var selectedPhotoFrame: EncodedVisionFrame? = null
+    @Volatile
+    private var photoUsedInCurrentTurn = false
     private var explicitModeOverride: Boolean = initialScreenActive
+    private val livePerceptionGate = LivePerceptionGate()
 
     init {
         visionContextHolder.registerFrameProvider {
             val state = _uiState.value
             val frame = captureCurrentFrame(state.mediaMode) ?: return@registerFrameProvider null
+            if (state.mediaMode == LivelyMediaMode.PHOTO) {
+                photoUsedInCurrentTurn = true
+            }
             _uiState.update {
                 it.copy(
                     lastCapturedThumbnail = frame.thumbnail,
@@ -154,10 +166,32 @@ class LivelyViewModel(
                 model = state.visionModel,
             )
         }
+        var lastSyncedSource: VisualSource? = null
         viewModelScope.launch {
             _uiState.collectLatest { state ->
-                visionContextHolder.updateSource(state.mediaMode.toVisualSource())
+                val newSource = state.mediaMode.toVisualSource()
                 visionContextHolder.updateModel(state.visionModel)
+                if (newSource != lastSyncedSource) {
+                    lastSyncedSource = newSource
+                    livePerceptionGate.reset()
+                    visionContextHolder.updateSource(newSource)
+                    if (newSource != VisualSource.CAMERA && newSource != VisualSource.SCREEN) {
+                        visionContextHolder.updateLiveScene(null)
+                    }
+                    voiceSessionManager.refreshSystemPrompt()
+                }
+            }
+        }
+        viewModelScope.launch {
+            visionContextHolder.liveSceneSummary.collectLatest { summary ->
+                _uiState.update { it.copy(liveSceneSummary = summary) }
+            }
+        }
+        // K4: Debounced, change-gated passive live perception loop (silent context updates only).
+        viewModelScope.launch {
+            while (true) {
+                delay(LIVE_LOOP_POLL_MS)
+                runPassivePerceptionTick()
             }
         }
         if (initialScreenActive) {
@@ -330,6 +364,7 @@ class LivelyViewModel(
             ) {
                 val conversationId = ensureConversationId()
                 visionContextHolder.recordTurn("Assistant", text)
+                consumePhotoIfUsed()
                 _uiState.update {
                     it.copy(
                         isAnalyzingView = false,
@@ -352,6 +387,7 @@ class LivelyViewModel(
 
             override suspend fun onAssistantReplyFailed(turnId: Long, error: AppError) {
                 val conversationId = ensureConversationId()
+                consumePhotoIfUsed()
                 val errorText = error.toUserMessage(appContext)
                 _uiState.update {
                     it.copy(
@@ -367,6 +403,32 @@ class LivelyViewModel(
                 )
             }
         }
+
+    /**
+     * P3: Single-shot Photo mode clears the selected photo after the turn completes so a
+     * stale photo is never reused silently on subsequent turns.
+     */
+    private fun consumePhotoIfUsed() {
+        if (!photoUsedInCurrentTurn) return
+        photoUsedInCurrentTurn = false
+        selectedPhotoFrame = null
+        visionContextHolder.updateSource(
+            if (_uiState.value.mediaMode == LivelyMediaMode.PHOTO) VisualSource.NONE
+            else _uiState.value.mediaMode.toVisualSource(),
+        )
+        _uiState.update { current ->
+            if (current.mediaMode == LivelyMediaMode.PHOTO) {
+                current.copy(
+                    mediaMode = LivelyMediaMode.VOICE,
+                    videoEnabled = false,
+                    selectedPhotoPreview = null,
+                )
+            } else {
+                current
+            }
+        }
+        voiceSessionManager.refreshSystemPrompt()
+    }
 
     fun startSession() {
         _uiState.update {
@@ -384,6 +446,7 @@ class LivelyViewModel(
     }
 
     fun stopSession() {
+        onStopExternalSpeech?.invoke()
         voiceSessionManager.stop()
         LivelyVoiceService.stop(appContext)
         wasSessionActive = false
@@ -445,7 +508,9 @@ class LivelyViewModel(
         }
         if (mode != LivelyMediaMode.PHOTO) {
             selectedPhotoFrame = null
+            photoUsedInCurrentTurn = false
         }
+        visionContextHolder.updateSource(mode.toVisualSource())
         val isCamera = mode == LivelyMediaMode.CAMERA
         _uiState.update {
             it.copy(
@@ -457,6 +522,7 @@ class LivelyViewModel(
                 selectedPhotoPreview = if (mode == LivelyMediaMode.PHOTO) it.selectedPhotoPreview else null,
             )
         }
+        voiceSessionManager.refreshSystemPrompt()
         viewModelScope.launch {
             settingsRepository.setLivelyVideoEnabled(isCamera)
             settingsRepository.setAiMode(
@@ -554,12 +620,109 @@ class LivelyViewModel(
         _uiState.update { it.copy(visionError = null) }
     }
 
+    fun toggleLivePerception() {
+        val next = !_uiState.value.livePerceptionEnabled
+        livePerceptionGate.reset()
+        if (!next) {
+            visionContextHolder.updateLiveScene(null)
+        }
+        _uiState.update { it.copy(livePerceptionEnabled = next) }
+        voiceSessionManager.refreshSystemPrompt()
+    }
+
+    fun toggleMicMute() {
+        val next = !_uiState.value.voice.isMicMuted
+        voiceSessionManager.setMicMuted(next)
+    }
+
+    fun toggleSpeakerMute() {
+        val next = !_uiState.value.voice.isSpeakerMuted
+        voiceSessionManager.setSpeakerMuted(next)
+    }
+
+    fun toggleTextInput() {
+        _uiState.update { it.copy(showTextInput = !it.showTextInput) }
+    }
+
+    fun setTextInputVisible(visible: Boolean) {
+        _uiState.update { it.copy(showTextInput = visible) }
+    }
+
+    private suspend fun runPassivePerceptionTick() {
+        val client = visionClient ?: return
+        val state = _uiState.value
+        val source = state.mediaMode.toVisualSource()
+        val isBusy = state.voice.state == VoiceSessionState.PROCESSING ||
+            state.voice.state == VoiceSessionState.SPEAKING ||
+            state.isAnalyzingView ||
+            state.isAutoLooking
+        if (!state.hasApiKey || !state.livePerceptionEnabled || isBusy) return
+        if (source != VisualSource.CAMERA && source != VisualSource.SCREEN) return
+
+        val rawBitmap = withContext(Dispatchers.IO) {
+            when (state.mediaMode) {
+                LivelyMediaMode.CAMERA -> withContext(Dispatchers.Main) { cameraSnapshotProvider?.invoke() }
+                LivelyMediaMode.SCREEN -> screenCaptureManager.captureSnapshot()
+                else -> null
+            }
+        } ?: return
+
+        try {
+            val signature = withContext(Dispatchers.Default) {
+                VisionFrameEncoder.computeLuminanceGrid(rawBitmap, LivePerceptionGate.GRID_SIZE)
+            }
+            val nowMs = System.currentTimeMillis()
+            if (!livePerceptionGate.shouldObserve(
+                    enabled = state.livePerceptionEnabled,
+                    source = source,
+                    isBusy = isBusy,
+                    nowMs = nowMs,
+                    currentSignature = signature,
+                )
+            ) {
+                return
+            }
+
+            livePerceptionGate.markObserved(signature, nowMs)
+            val apiKey = runCatching { settingsRepository.apiKey.first().trim() }.getOrDefault("")
+            if (apiKey.isEmpty()) return
+
+            val encoded = withContext(Dispatchers.IO) { VisionFrameEncoder.encode(rawBitmap) }
+            if (!encoded.thumbnail.isRecycled) encoded.thumbnail.recycle()
+            if (encoded.preview !== encoded.thumbnail && !encoded.preview.isRecycled) encoded.preview.recycle()
+            _uiState.update { it.copy(isAutoLooking = true) }
+            try {
+                val result = client.analyzeFrame(
+                    apiKey = apiKey,
+                    imageDataUrl = encoded.dataUrl,
+                    prompt = LivePerceptionGate.PASSIVE_LOOK_PROMPT,
+                    model = state.visionModel,
+                    recentContext = emptyList(),
+                    lastVisionAnswer = null,
+                    mode = SarvamVisionClient.MODE_ASK,
+                )
+                if (result is AppResult.Success && _uiState.value.mediaMode.toVisualSource() == source) {
+                    visionContextHolder.updateLiveScene(result.value.answer)
+                    voiceSessionManager.refreshSystemPrompt()
+                }
+            } finally {
+                _uiState.update { it.copy(isAutoLooking = false) }
+            }
+        } catch (_: Exception) {
+            _uiState.update { it.copy(isAutoLooking = false) }
+        } finally {
+            if (!rawBitmap.isRecycled) {
+                rawBitmap.recycle()
+            }
+        }
+    }
+
     /**
-     * Unified Lively text input (G1–G3): feeds typed messages into the exact same
+     * Unified Lively text input: feeds typed messages into the exact same
      * LLM -> tools (`see`/`read_text`/`translate_text`/etc.) -> DualVoiceResponseParser -> TTS
-     * pipeline used for spoken turns, instead of bypassing directly to SarvamVisionClient.
+     * pipeline used for spoken turns.
      */
-    fun askVisionNow() {
+    fun submitMessage() {
         val state = _uiState.value
         val prompt = state.visionPrompt.trim()
         if (prompt.isEmpty()) {
@@ -575,6 +738,7 @@ class LivelyViewModel(
             it.copy(
                 visionPrompt = "",
                 visionError = null,
+                showTextInput = false,
                 recentUserTranscript = prompt,
                 recentAssistantReply = null,
                 recentToolCount = 0,
@@ -584,6 +748,11 @@ class LivelyViewModel(
             text = prompt,
             callbacks = buildTurnCallbacks(),
         )
+    }
+
+    /** Kept for compatibility with existing call sites; delegates to [submitMessage]. */
+    fun askVisionNow() {
+        submitMessage()
     }
 
     private suspend fun captureCurrentFrame(mode: LivelyMediaMode): EncodedVisionFrame? =
@@ -691,11 +860,12 @@ class LivelyViewModel(
 
     override fun onCleared() {
         localPreviewPlayer?.stop()
-        // Keep Screen Share (and live voice paired with it) running across back navigation
-        // until the user explicitly turns off Screen Share or taps Stop in the notification.
+        // L4: Never leak a stale visual source from Lively into plain text chat.
         if (!screenCaptureManager.isActive) {
+            onStopExternalSpeech?.invoke()
             visionContextHolder.registerFrameProvider(null)
             visionContextHolder.updateSource(VisualSource.NONE)
+            visionContextHolder.updateLiveScene(null)
             voiceSessionManager.stop()
             LivelyVoiceService.stop(appContext)
         }
@@ -711,6 +881,7 @@ class LivelyViewModel(
         private val screenCaptureManager: ScreenCaptureManager? = null,
         private val visionContextHolder: VisionContextHolder? = null,
         private val initialConversationId: String? = null,
+        private val onStopExternalSpeech: (() -> Unit)? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -724,7 +895,11 @@ class LivelyViewModel(
                 screenCaptureManager = screenCaptureManager ?: ScreenCaptureManager(context.applicationContext),
                 visionContextHolder = visionContextHolder ?: VisionContextHolder(),
                 initialConversationId = initialConversationId,
+                onStopExternalSpeech = onStopExternalSpeech,
             ) as T
+    }
+    companion object {
+        private const val LIVE_LOOP_POLL_MS = 900L
     }
 }
 

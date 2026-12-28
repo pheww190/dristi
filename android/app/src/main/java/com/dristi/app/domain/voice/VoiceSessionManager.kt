@@ -68,6 +68,8 @@ class VoiceSessionManager(
     private val voiceSettingsResolver: VoiceSettingsResolver? = null,
     private val mayuraTranslator: com.dristi.app.domain.translate.TranslationProvider? = null,
     private val voiceCloneSynthesizer: (suspend (apiKey: String, text: String, languageCode: String, voiceId: String) -> AppResult<ByteArray>)? = null,
+    private val visualSourceProvider: () -> com.dristi.app.domain.vision.VisualSource = { com.dristi.app.domain.vision.VisualSource.NONE },
+    private val liveSceneProvider: () -> String? = { null },
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val externalScope: CoroutineScope? = null,
 ) : VoiceController {
@@ -99,6 +101,8 @@ class VoiceSessionManager(
     private val sttDurationReported = AtomicBoolean(false)
     private val pendingSttReconnectLanguage = AtomicReference<String?>(null)
     private val pausedForAudioFocus = AtomicBoolean(false)
+    private val userMicMuted = AtomicBoolean(false)
+    private val userSpeakerMuted = AtomicBoolean(false)
 
     private var sessionJob: Job? = null
     private var sttCollectJob: Job? = null
@@ -187,6 +191,8 @@ class VoiceSessionManager(
                 detectedLanguageCode = canonical,
                 sttMode = currentSettings.sttMode,
                 languageLocked = newLocked,
+                visualSource = visualSourceProvider(),
+                liveSceneSummary = liveSceneProvider(),
             ),
         )
 
@@ -310,6 +316,8 @@ class VoiceSessionManager(
                         detectedLanguageCode = effectiveLang,
                         sttMode = settings.sttMode,
                         languageLocked = settings.languageLocked,
+                        visualSource = visualSourceProvider(),
+                        liveSceneSummary = liveSceneProvider(),
                     ),
                 )
 
@@ -367,12 +375,14 @@ class VoiceSessionManager(
                     return@launch
                 }
 
-                audioCapture.setMuted(false)
+                audioCapture.setMuted(userMicMuted.get())
                 _state.update {
                     it.copy(
                         state = VoiceSessionState.LISTENING,
                         partialTranscript = "",
                         error = null,
+                        isMicMuted = userMicMuted.get(),
+                        isSpeakerMuted = userSpeakerMuted.get(),
                     )
                 }
 
@@ -474,10 +484,26 @@ class VoiceSessionManager(
     fun resumeFromAudioFocus() {
         if (!sessionActive.get()) return
         pausedForAudioFocus.set(false)
-        if (_state.value.state == VoiceSessionState.LISTENING || currentSettings.bargeInEnabled) {
+        if (!userMicMuted.get() && (_state.value.state == VoiceSessionState.LISTENING || currentSettings.bargeInEnabled)) {
             audioCapture.setMuted(false)
         }
         Log.d(TAG, "Voice session resumed after audio focus gain")
+    }
+
+    fun setMicMuted(muted: Boolean) {
+        userMicMuted.set(muted)
+        if (sessionActive.get()) {
+            audioCapture.setMuted(muted || pausedForAudioFocus.get())
+        }
+        _state.update { it.copy(isMicMuted = muted) }
+    }
+
+    fun setSpeakerMuted(muted: Boolean) {
+        userSpeakerMuted.set(muted)
+        if (muted) {
+            audioPlayer.stopImmediately()
+        }
+        _state.update { it.copy(isSpeakerMuted = muted) }
     }
 
     fun stop() {
@@ -492,6 +518,25 @@ class VoiceSessionManager(
 
     fun setTtsSpeakerLive(speakerId: String) {
         setSpeaker(speakerId)
+    }
+
+    fun refreshSystemPrompt() {
+        val snap = _state.value
+        val activeLang = if (currentSettings.languageLocked) {
+            SarvamVoiceConfig.normalizeLanguageCode(currentSettings.languageCode)
+        } else {
+            SarvamVoiceConfig.normalizeLanguageCode(snap.detectedLanguageCode ?: currentSettings.languageCode)
+        }
+        onSystemPromptUpdate(
+            SarvamVoiceConfig.buildVoiceSystemPrompt(
+                outputMode = currentSettings.outputMode,
+                detectedLanguageCode = activeLang,
+                sttMode = currentSettings.sttMode,
+                languageLocked = currentSettings.languageLocked,
+                visualSource = visualSourceProvider(),
+                liveSceneSummary = liveSceneProvider(),
+            ),
+        )
     }
 
     fun resetToIdle() {
@@ -675,7 +720,7 @@ class VoiceSessionManager(
     ) {
         Log.d(TAG, "Barge-in triggered ($reason): interrupting active turn")
         cancelCurrentTurn()
-        audioCapture.setMuted(false)
+        audioCapture.setMuted(userMicMuted.get() || pausedForAudioFocus.get())
         _state.update {
             it.copy(
                 state = VoiceSessionState.LISTENING,
@@ -703,7 +748,7 @@ class VoiceSessionManager(
         activeTurnId.set(turnId)
 
         if (sessionActive.get()) {
-            if (!currentSettings.bargeInEnabled) {
+            if (!currentSettings.bargeInEnabled || userMicMuted.get()) {
                 audioCapture.setMuted(true)
             } else {
                 audioCapture.setMuted(false)
@@ -758,6 +803,8 @@ class VoiceSessionManager(
                 detectedLanguageCode = resolvedSpokenLanguage,
                 sttMode = currentSettings.sttMode,
                 languageLocked = currentSettings.languageLocked,
+                visualSource = visualSourceProvider(),
+                liveSceneSummary = liveSceneProvider(),
             ),
         )
 
@@ -986,7 +1033,14 @@ class VoiceSessionManager(
                     temperature = settingsNow.ttsTemperature,
                 )
 
-                val playbackOutcome = if (
+                Log.i(
+                    TAG,
+                    "TurnDebug | turnId=$turnId source=${visualSourceProvider()} lang=$finalLanguage ttsLang=$ttsLanguage speakerMuted=${userSpeakerMuted.get()} calls=${replyToolCalls.map { it.toolName }}",
+                )
+
+                val playbackOutcome = if (userSpeakerMuted.get()) {
+                    AudioPlaybackResult.Completed
+                } else if (
                     effectiveSpeaker == SarvamVoiceConfig.MY_VOICE_SPEAKER_ID &&
                     settingsNow.clonedVoiceId.isNotBlank() &&
                     voiceCloneSynthesizer != null
@@ -1031,7 +1085,7 @@ class VoiceSessionManager(
                 when (playbackOutcome) {
                     AudioPlaybackResult.Completed, AudioPlaybackResult.Interrupted -> {
                         if (sessionActive.get()) {
-                            if (!pausedForAudioFocus.get()) {
+                            if (!pausedForAudioFocus.get() && !userMicMuted.get()) {
                                 audioCapture.setMuted(false)
                             }
                             _state.update {

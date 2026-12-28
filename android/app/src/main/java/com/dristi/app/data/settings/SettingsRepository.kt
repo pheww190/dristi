@@ -51,7 +51,7 @@ data class VoiceSettings(
     val cropMode: LivelyCropMode = LivelyCropMode.USER_DRIVEN,
     val livelyLiveTextEnabled: Boolean = true,
     val livelyVideoEnabled: Boolean = false,
-    val mayuraDisplayText: Boolean = false,
+    val mayuraDisplayText: Boolean = true,
     val clonedVoiceId: String = "",
 )
 
@@ -156,7 +156,7 @@ class SettingsRepository(
     }
 
     val mayuraDisplayText: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
-        prefs[keyMayuraDisplayText] ?: false
+        prefs[keyMayuraDisplayText] ?: true
     }
 
     val clonedVoiceId: Flow<String> = context.settingsDataStore.data.map { prefs ->
@@ -229,7 +229,7 @@ class SettingsRepository(
             cropMode = savedCropMode,
             livelyLiveTextEnabled = prefs[keyLivelyLiveText] ?: true,
             livelyVideoEnabled = prefs[keyLivelyVideo] ?: false,
-            mayuraDisplayText = prefs[keyMayuraDisplayText] ?: false,
+            mayuraDisplayText = prefs[keyMayuraDisplayText] ?: true,
             clonedVoiceId = prefs[keyClonedVoiceId].orEmpty(),
         )
     }

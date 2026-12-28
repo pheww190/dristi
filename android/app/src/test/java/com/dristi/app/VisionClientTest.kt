@@ -47,7 +47,7 @@ class VisionClientTest {
     }
 
     @Test
-    fun systemPrompt_enforcesTargetedAnswersAndReadModeIncludesContext() {
+    fun systemPrompt_enforcesTargetedAnswersAndOmitsStalePreviousAnswer() {
         assertTrue(SarvamVisionClient.SYSTEM_PROMPT.contains("ONLY"))
         assertTrue(SarvamVisionClient.SYSTEM_PROMPT.contains("Never describe the whole image"))
         val raw = client.buildRequestJson(
@@ -61,7 +61,7 @@ class VisionClientTest {
         val root = json.parseToJsonElement(raw).jsonObject
         val text = root["messages"]!!.jsonArray[1].jsonObject["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
         assertTrue(text.contains("Look at this flyer"))
-        assertTrue(text.contains("Previous visual answer: Event starts at 5 PM."))
+        org.junit.Assert.assertFalse("P2: Must not inject stale previous vision answer", text.contains("Previous visual answer"))
         assertTrue(text.contains("read_text"))
         assertTrue(text.contains("Read the heading"))
     }

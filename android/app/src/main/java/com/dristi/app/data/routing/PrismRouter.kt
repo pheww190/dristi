@@ -95,8 +95,7 @@ class PrismRouter(
                 ),
                 extraToolNames = buildSet {
                     if (context.visualSource != VisualSource.NONE) {
-                        add("see")
-                        add("read_text")
+                        addAll(com.dristi.app.domain.tools.ToolRegistry.VISION_TOOL_NAMES)
                         add("translate_text")
                     }
                 },
@@ -109,24 +108,14 @@ class PrismRouter(
         }
         val stateText = buildContextualState(context)
         val decision = route(stateText, options)
+        // P7: Plan-driven tool scoping owned by ToolRegistry + RouteIntent (no keyword lists).
         val extras = buildSet {
-            // Whenever Camera/Screen/Photo is active, always keep vision + Mayura reachable
-            // even if Prism classifies the utterance as CHAT or TRANSLATE.
             if (context.visualSource != VisualSource.NONE) {
-                add("see")
-                add("read_text")
+                addAll(com.dristi.app.domain.tools.ToolRegistry.VISION_TOOL_NAMES)
                 add("translate_text")
             }
-            val lower = context.text.lowercase()
-            if (SPEAK_KEYWORDS.any { it in lower }) {
-                add("speak")
-            }
-            if (TRANSCRIBE_KEYWORDS.any { it in lower }) {
-                add("transcribe")
-            }
-            if (VISION_MEMORY_KEYWORDS.any { it in lower } && context.lastVisionAnswer != null) {
-                add("see")
-                add("read_text")
+            if (decision.intent == RouteIntent.AUDIO) {
+                addAll(com.dristi.app.domain.tools.ToolRegistry.AUDIO_TOOL_NAMES)
             }
         }
         val translationProvider = when {
@@ -312,6 +301,8 @@ class PrismRouter(
         RouteIntent.RESEARCH -> "Deep multi-step web research, analysis, or background report generation saved to notes"
         RouteIntent.CALL -> "Place an outbound phone call to the user or trigger a voice agent call"
         RouteIntent.LANGUAGE_SWITCH -> "Explicit request to switch, lock, unlock, or auto-detect the assistant's spoken language (e.g. 'speak in Kannada', 'switch to Tamil', 'auto')"
+        RouteIntent.VISION -> "Inspect the active camera feed, screen share, or photo, read visible text, or ask about what is currently visible"
+        RouteIntent.AUDIO -> "Recite or read text aloud via TTS, or transcribe/dictate an audio clip via STT"
     }
 
     private fun domainDescription(domain: DeviceDomain): String = when (domain) {
@@ -333,16 +324,6 @@ class PrismRouter(
 
         const val PROVIDER_MAYURA = "mayura"
         const val PROVIDER_SARVAM_TRANSLATE = "sarvam-translate"
-
-        private val SPEAK_KEYWORDS = listOf(
-            "recite", "read aloud", "speak", "say it aloud", "pronounce", "out loud", "sunao", "बोलकर", "सुनाओ",
-        )
-        private val TRANSCRIBE_KEYWORDS = listOf(
-            "transcribe", "transcription", "dictate", "audio to text", "speech to text",
-        )
-        private val VISION_MEMORY_KEYWORDS = listOf(
-            "just saw", "just see", "moment ago", "earlier", "previous image", "what did you see",
-        )
 
         internal const val QUESTION_INTENT = "intent"
         internal const val QUESTION_DEVICE_DOMAIN = "device_domain"

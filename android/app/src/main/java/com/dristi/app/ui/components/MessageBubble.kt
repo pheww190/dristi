@@ -1,6 +1,8 @@
 package com.dristi.app.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,15 +26,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.dristi.app.R
 import com.dristi.app.data.chat.ChatMessage
 import com.dristi.app.data.chat.MessageStatus
-import com.dristi.app.data.chat.Role
+import com.dristi.app.data.chat.Role as MessageRole
 import com.dristi.app.ui.theme.dristiLogoRes
 
 @Composable
@@ -40,8 +47,9 @@ fun MessageBubble(
     message: ChatMessage,
     modifier: Modifier = Modifier,
     onRetry: (() -> Unit)? = null,
+    onReply: (() -> Unit)? = null,
 ) {
-    val isUser = message.role == Role.USER
+    val isUser = message.role == MessageRole.USER
     val isError = message.status == MessageStatus.ERROR
     val maxBubbleWidth = (LocalConfiguration.current.screenWidthDp * 0.80f).dp
     val hasTrace = !isUser && (!message.reasoning.isNullOrBlank() || message.toolCalls.isNotEmpty())
@@ -127,12 +135,51 @@ fun MessageBubble(
                 }
             }
             Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = formatMessageTime(message.timestamp),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(horizontal = 4.dp),
-            )
+            ) {
+                Text(
+                    text = formatMessageTime(message.timestamp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (onReply != null && !isError) {
+                    val replyTint = MaterialTheme.colorScheme.onSurfaceVariant
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button, onClick = onReply)
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                    ) {
+                        Canvas(modifier = Modifier.size(12.dp)) {
+                            val w = size.width
+                            val h = size.height
+                            val stroke = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            val head = Path().apply {
+                                moveTo(w * 0.42f, h * 0.18f)
+                                lineTo(w * 0.12f, h * 0.45f)
+                                lineTo(w * 0.42f, h * 0.72f)
+                            }
+                            drawPath(head, color = replyTint, style = stroke)
+                            val tail = Path().apply {
+                                moveTo(w * 0.14f, h * 0.45f)
+                                lineTo(w * 0.62f, h * 0.45f)
+                                quadraticTo(w * 0.88f, h * 0.45f, w * 0.88f, h * 0.80f)
+                            }
+                            drawPath(tail, color = replyTint, style = stroke)
+                        }
+                        Text(
+                            text = "Reply",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = replyTint,
+                        )
+                    }
+                }
+            }
         }
     }
 }

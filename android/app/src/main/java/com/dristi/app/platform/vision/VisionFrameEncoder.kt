@@ -206,4 +206,31 @@ object VisionFrameEncoder {
         }
         return inSampleSize
     }
+
+    /**
+     * K4: Computes a fast downscaled luminance grid (default 16×16) for cheap frame change detection.
+     */
+    fun computeLuminanceGrid(source: Bitmap, gridSize: Int = 16): IntArray {
+        val safeSize = gridSize.coerceIn(4, 32)
+        val readable = if (source.config == Bitmap.Config.HARDWARE) {
+            source.copy(Bitmap.Config.ARGB_8888, false)
+        } else {
+            source
+        }
+        val tiny = Bitmap.createScaledBitmap(readable, safeSize, safeSize, true)
+        val pixels = IntArray(safeSize * safeSize)
+        tiny.getPixels(pixels, 0, safeSize, 0, 0, safeSize, safeSize)
+        if (tiny !== readable && tiny !== source) tiny.recycle()
+        if (readable !== source) readable.recycle()
+
+        val luma = IntArray(pixels.size)
+        for (i in pixels.indices) {
+            val c = pixels[i]
+            val r = (c shr 16) and 0xFF
+            val g = (c shr 8) and 0xFF
+            val b = c and 0xFF
+            luma[i] = ((r * 299) + (g * 587) + (b * 114)) / 1000
+        }
+        return luma
+    }
 }
