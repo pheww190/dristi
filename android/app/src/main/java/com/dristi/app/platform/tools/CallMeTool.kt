@@ -21,12 +21,13 @@ import kotlinx.serialization.json.jsonPrimitive
 class CallMeTool(
     private val callAgentClient: CallAgentClient,
     private val configProvider: suspend () -> VoiceAgentsConfig,
+    private val apiKeyProvider: suspend () -> String,
     private val defaultLanguageProvider: suspend () -> String = { "en-IN" },
 ) : Tool {
     override val name: String = "call_me"
     override val description: String =
         "Place an outbound phone call to the user via Sarvam Voice Agents to deliver a message or reminder. " +
-            "Requires Voice Agents org/workspace/app/telephony configuration in Settings."
+            "Requires agent and user phone numbers in Settings."
     override val params: JsonObject = JsonSchema.objectSchema(
         properties = mapOf(
             "message" to JsonSchema.stringProp("What the voice agent should convey during the call"),
@@ -45,12 +46,16 @@ class CallMeTool(
         if (message.isEmpty()) {
             return ToolResult.Failure(AppError.BadRequest("message is required"))
         }
+        val apiKey = apiKeyProvider().trim()
+        if (apiKey.isEmpty()) {
+            return ToolResult.Failure(AppError.MissingKey)
+        }
         val language = args["language"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
             .ifEmpty { defaultLanguageProvider() }
         val toOverride = args["phone_number"]?.jsonPrimitive?.contentOrNull?.trim()
         val config = configProvider()
 
-        return when (val result = callAgentClient.placeCall(config, message, language, toOverride)) {
+        return when (val result = callAgentClient.placeCall(apiKey, config, message, language, toOverride)) {
             is AppResult.Success -> ToolResult.Success(
                 "Outbound call queued to ${result.value.toNumber} (attempt ID: ${result.value.attemptId}).",
             )

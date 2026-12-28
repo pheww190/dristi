@@ -430,6 +430,7 @@ fun DristiNavHost(
                     localPreviewPlayer = container.localVoicePreviewPlayer,
                     visionClient = container.sarvamVisionClient,
                     screenCaptureManager = container.screenCaptureManager,
+                    visionContextHolder = container.visionContextHolder,
                     initialConversationId = conversationId,
                 ),
             )

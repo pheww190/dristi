@@ -326,10 +326,11 @@ fun LivelyScreen(
             val activeLangNative = SarvamVoiceConfig.languageNativeName(activeLangCode)
             val activeLangEnglish = SarvamVoiceConfig.languageDisplayName(activeLangCode)
             val isLangLocked = uiState.activeLanguageLocked
-            val chipLabel = if (isLangLocked) {
-                stringResource(R.string.lively_lang_chip_locked, activeLangNative)
-            } else {
-                stringResource(R.string.lively_lang_chip_auto, activeLangNative)
+            val chipLabel = when {
+                isLangLocked -> stringResource(R.string.lively_lang_chip_locked, activeLangNative)
+                !uiState.voice.detectedLanguageCode.isNullOrBlank() ->
+                    stringResource(R.string.lively_lang_chip_auto_detected, activeLangNative)
+                else -> stringResource(R.string.lively_lang_chip_auto, activeLangNative)
             }
             val chipCd = stringResource(R.string.cd_lively_language_chip)
             Column(
@@ -765,44 +766,49 @@ fun LivelyScreen(
                 }
             }
 
-            // Quick "Ask view" bar when a visual source is active inside Lively
-            if (uiState.mediaMode != LivelyMediaMode.VOICE) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // Unified text input bar available in ALL media modes (Voice, Camera, Screen, Photo).
+            // Routes through VoiceSessionManager so replies speak aloud via TTS like voice turns.
+            val isProcessingTurn = uiState.voice.state == VoiceSessionState.PROCESSING || uiState.isAnalyzingView
+            val inputPlaceholder = if (uiState.mediaMode == LivelyMediaMode.VOICE) {
+                "Type a message (replies aloud)…"
+            } else {
+                "Type a message or ask about this view…"
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = uiState.visionPrompt,
+                    onValueChange = onVisionPromptChange,
+                    placeholder = { Text(inputPlaceholder, maxLines = 1) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { onAskVisionNow() }),
+                    shape = RoundedCornerShape(DristiRadii.Pill),
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = onAskVisionNow,
+                    enabled = !isProcessingTurn && uiState.visionPrompt.isNotBlank(),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
                 ) {
-                    OutlinedTextField(
-                        value = uiState.visionPrompt,
-                        onValueChange = onVisionPromptChange,
-                        placeholder = { Text("Ask about this view (or just speak)…", maxLines = 1) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { onAskVisionNow() }),
-                        shape = RoundedCornerShape(DristiRadii.Pill),
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(
-                        onClick = onAskVisionNow,
-                        enabled = !uiState.isAnalyzingView,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                    ) {
-                        if (uiState.isAnalyzingView) {
-                            CircularProgressIndicator(
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        } else {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_arrow_up),
-                                contentDescription = "Ask about view",
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        }
+                    if (isProcessingTurn) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_up),
+                            contentDescription = "Send message",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                        )
                     }
                 }
             }

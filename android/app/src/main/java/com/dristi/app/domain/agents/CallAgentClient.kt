@@ -13,6 +13,7 @@ data class CallAttemptResult(
  */
 interface CallAgentClient {
     suspend fun placeCall(
+        apiKey: String,
         config: VoiceAgentsConfig,
         message: String,
         language: String = "en-IN",

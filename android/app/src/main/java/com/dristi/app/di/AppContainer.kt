@@ -27,12 +27,19 @@ import com.dristi.app.data.voice.VoiceOutputMode
 import com.dristi.app.data.voice.VoicePreviewDatabase
 import com.dristi.app.domain.chat.ChatService
 import com.dristi.app.domain.routing.IntentRouter
+import com.dristi.app.domain.routing.TurnContext
+import com.dristi.app.domain.routing.TurnModality
+import com.dristi.app.domain.routing.TurnPlan
 import com.dristi.app.domain.tools.ConfirmationCoordinator
 import com.dristi.app.domain.tools.ToolOrigin
 import com.dristi.app.domain.tools.ToolRegistry
+import com.dristi.app.domain.vision.VisionContextHolder
 import com.dristi.app.domain.voice.VoiceController
 import com.dristi.app.domain.voice.VoiceSessionManager
 import com.dristi.app.domain.voice.VoiceSettingsResolver
+import com.dristi.app.data.chat.ChatMessage
+import com.dristi.app.data.chat.Role
+import com.dristi.app.data.vision.VisionModel
 import com.dristi.app.platform.audio.AudioPlayer
 import com.dristi.app.platform.audio.AudioRecorder
 import com.dristi.app.platform.audio.LocalVoicePreviewPlayer
@@ -209,6 +216,13 @@ class AppContainer(context: Context) {
         override fun setSpeaker(speakerId: String) = voiceSessionManager.setSpeaker(speakerId)
     }
 
+    val visionContextHolder: VisionContextHolder by lazy {
+        VisionContextHolder()
+    }
+
+    @Volatile
+    private var latestTurnPlan: TurnPlan? = null
+
     val toolRegistry: ToolRegistry by lazy {
         ToolRegistry(
             tools = listOf(
@@ -273,6 +287,7 @@ class AppContainer(context: Context) {
                 com.dristi.app.platform.tools.CallMeTool(
                     callAgentClient = voiceAgentsClient,
                     configProvider = { settingsRepository.voiceAgentsConfig.first() },
+                    apiKeyProvider = { settingsRepository.apiKey.first() },
                     defaultLanguageProvider = { settingsRepository.languageCode.first() },
                 ),
                 com.dristi.app.platform.tools.DeepResearchTool(
@@ -316,6 +331,40 @@ class AppContainer(context: Context) {
                 ListVoiceModelsTool(),
                 SetVoiceModelTool(voiceToolStore, voiceControllerProxy),
                 SetVoiceSpeakerTool(voiceToolStore, voiceControllerProxy),
+                // Vision & audio tools (available across chat, Lively, and scheduled tasks)
+                com.dristi.app.platform.tools.SeeTool(
+                    visionClient = sarvamVisionClient,
+                    visionContext = visionContextHolder,
+                    apiKeyProvider = { settingsRepository.apiKey.first() },
+                    modelOverrideProvider = { _ ->
+                        latestTurnPlan?.models?.visionModel?.let { id ->
+                            VisionModel.entries.firstOrNull { it.modelId == id }
+                        }
+                    },
+                ),
+                com.dristi.app.platform.tools.ReadTextTool(
+                    visionClient = sarvamVisionClient,
+                    visionContext = visionContextHolder,
+                    apiKeyProvider = { settingsRepository.apiKey.first() },
+                    modelOverrideProvider = { _ ->
+                        latestTurnPlan?.models?.visionModel?.let { id ->
+                            VisionModel.entries.firstOrNull { it.modelId == id }
+                        }
+                    },
+                ),
+                com.dristi.app.platform.tools.SpeakTool(
+                    ttsSynthesizer = ttsClient,
+                    audioPlayer = audioPlayer,
+                    apiKeyProvider = { settingsRepository.apiKey.first() },
+                    voiceSettingsProvider = { settingsRepository.voiceSettings.first() },
+                    onTtsCharsUsed = { chars -> usageStatsStore.recordTtsCharacters(chars) },
+                ),
+                com.dristi.app.platform.tools.TranscribeTool(
+                    dictationEngine = sarvamDictateClient,
+                    apiKeyProvider = { settingsRepository.apiKey.first() },
+                    defaultLanguageProvider = { settingsRepository.languageCode.first() },
+                    allowedBaseDir = appContext.filesDir,
+                ),
             ),
             permissionGate = toolPermissionStore,
         )
@@ -363,18 +412,46 @@ class AppContainer(context: Context) {
         SarvamDictateClient(okHttpClient = voiceOkHttpClient)
     }
 
+    private suspend fun buildTurnContext(
+        history: List<ChatMessage>,
+        modality: TurnModality,
+    ): TurnContext {
+        val latestUserText = history.lastOrNull { it.role == Role.USER }?.text.orEmpty()
+        val recentLines = history.takeLast(6).map { msg ->
+            val roleLabel = if (msg.role == Role.USER) "User" else "Assistant"
+            "$roleLabel: ${msg.text}"
+        }
+        val voice = runCatching { settingsRepository.voiceSettings.first() }.getOrNull()
+        val activeLang = voice?.languageCode ?: runCatching { settingsRepository.languageCode.first() }.getOrNull()
+        return TurnContext(
+            text = latestUserText,
+            modality = modality,
+            visualSource = visionContextHolder.source.value,
+            lastVisionAnswer = visionContextHolder.lastVisionEntry?.answer,
+            recentTurns = recentLines,
+            availableTools = toolRegistry.all().map { it.name }.toSet(),
+            activeLanguage = activeLang,
+            visionModel = visionContextHolder.model.value.modelId,
+            ttsSpeaker = voice?.ttsSpeaker,
+        )
+    }
+
     private fun buildInteractiveChatService(
         settingsProvider: suspend () -> ApiSettings,
+        modality: TurnModality,
         systemPrompt: String? = null,
         systemPromptProvider: (() -> String?)? = null,
-        alwaysIncludeVoiceTools: Boolean = false,
+        alwaysIncludeVoiceTools: Boolean = true,
     ): ChatService = OpenAiChatService(
         settingsProvider = settingsProvider,
         toolSchemasProvider = { toolRegistry.schemas() },
-        toolSchemasForMessageProvider = { userText ->
-            val decision = intentRouter.route(userText)
-            toolRegistry.schemasForDecision(
-                decision = decision,
+        toolSchemasForHistoryProvider = { history ->
+            val context = buildTurnContext(history, modality)
+            visionContextHolder.setRecentTurns(context.recentTurns)
+            val plan = intentRouter.plan(context)
+            latestTurnPlan = plan
+            toolRegistry.schemasForPlan(
+                plan = plan,
                 alwaysIncludeVoiceTools = alwaysIncludeVoiceTools,
             )
         },
@@ -389,8 +466,9 @@ class AppContainer(context: Context) {
     val chatService: ChatService by lazy {
         buildInteractiveChatService(
             settingsProvider = { settingsRepository.apiSettings.first() },
+            modality = TurnModality.TEXT,
             systemPrompt = TASK_DISTINCTION_SYSTEM_PROMPT,
-            alwaysIncludeVoiceTools = false,
+            alwaysIncludeVoiceTools = true,
         )
     }
 
@@ -402,11 +480,13 @@ class AppContainer(context: Context) {
         OpenAiChatService(
             settingsProvider = { settingsRepository.apiSettings.first() },
             toolSchemasProvider = { toolRegistry.schemas() },
-            toolSchemasForMessageProvider = { userText ->
-                val decision = intentRouter.route(userText)
-                toolRegistry.schemasForDecision(
-                    decision = decision,
-                    alwaysIncludeVoiceTools = false,
+            toolSchemasForHistoryProvider = { history ->
+                val context = buildTurnContext(history, TurnModality.SCHEDULED)
+                val plan = intentRouter.plan(context)
+                latestTurnPlan = plan
+                toolRegistry.schemasForPlan(
+                    plan = plan,
+                    alwaysIncludeVoiceTools = true,
                 )
             },
             toolExecutor = { name, args ->
@@ -485,6 +565,7 @@ class AppContainer(context: Context) {
                     model = voice.voiceModel.ifBlank { SarvamVoiceConfig.VOICE_LLM_MODEL },
                 )
             },
+            modality = TurnModality.VOICE,
             systemPromptProvider = { dynamicVoiceSystemPrompt },
             alwaysIncludeVoiceTools = true,
         )

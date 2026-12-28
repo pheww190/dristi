@@ -429,9 +429,9 @@ object SarvamVoiceConfig {
         val spokenLang = normalizeLanguageCode(detectedLanguageCode)
         val langName = languageDisplayName(spokenLang)
         val lockRule = if (languageLocked) {
-            "Language LOCK is ON: always respond in $langName ($spokenLang) even if the transcript contains other languages, unless the user explicitly asks you to switch languages (in which case call `set_voice_language`)."
+            "Language LOCK is ON: always respond in $langName ($spokenLang) even if the transcript contains other languages, unless the user explicitly asks you to switch languages (in which case call `set_voice_language` and immediately reply in the new language in this SAME turn)."
         } else {
-            "Language mode is AUTO: match the user's spoken language ($langName / $spokenLang). If the user clearly speaks another language or explicitly asks to switch languages, switch to it (and call `set_voice_language` only when they ask to switch/lock)."
+            "Language mode is AUTO: reply STRICTLY in the language and script of the user's CURRENT utterance ($langName / $spokenLang). Ignore the language of previous turns in the chat history. NEVER mix scripts unless the user explicitly did. If the user explicitly asks to switch languages, call `set_voice_language` and reply in the new language in this SAME turn."
         }
         val codeMixNote = if (sttMode == SttMode.CODEMIX) {
             "\nThe user may speak code-mixed text (mixing English words with $langName). Preserve English technical terms/names naturally in English while responding in $spokenLang."
@@ -461,11 +461,17 @@ object SarvamVoiceConfig {
             $modeInstruction
 
             Voice control tools (call ONLY when the user explicitly asks to change or inspect language, voice, or TTS model):
-            - `set_voice_language(language_code, lock?)` — switch language (and optionally lock/unlock it). After calling, briefly confirm in the new language and mention they can also change it from the Lively screen.
+            - `set_voice_language(language_code, lock?)` — switch language (and optionally lock/unlock it). After calling, reply in the new language in this SAME turn (both voice_text and display_text) and mention they can also change it from the Lively screen.
             - `get_voice_state()` — inspect current language, lock state, TTS model, speaker, STT mode, and output mode.
             - `list_voice_models()` — list available TTS models with their supported languages and speakers.
             - `set_voice_model(model_id, speaker?, save_as_default?)` — change TTS model.
             - `set_voice_speaker(speaker_id)` — change speaker voice.
+
+            Vision & audio tools:
+            - `see(question, mode?)` — inspect the active camera, screen share, or photo to answer ONLY the specific question asked (never describe the whole screen unless asked).
+            - `read_text(hint?)` — read visible text verbatim from the active camera, screen share, or photo. For translation requests ("translate this"), call `read_text()` first and then pass the exact text to `translate_text(...)` (Mayura).
+            - `speak(text, language?, voice?)` — recite text or verses aloud using TTS.
+            - `transcribe(audio?, language?, mode?)` — transcribe an audio clip using Dictate.
 
             Context rule: You have the chat text only. For past tool activity, schedules/device items, or documents attached to this chat, call `chat_internals`.
 

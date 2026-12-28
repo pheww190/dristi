@@ -59,9 +59,18 @@ class SarvamVisionClient(
         imageDataUrl: String,
         prompt: String,
         model: String,
+        recentContext: List<String> = emptyList(),
+        lastVisionAnswer: String? = null,
+        mode: String? = null,
     ): String {
         val resolvedModel = model.trim().ifBlank { VisionModel.GEMMA4.modelId }
         val isReasoningByDefault = resolvedModel == VisionModel.GLM5_FLASH.modelId
+        val composedPrompt = buildUserPrompt(
+            question = prompt,
+            recentContext = recentContext,
+            lastVisionAnswer = lastVisionAnswer,
+            mode = mode,
+        )
         val body = buildJsonObject {
             put("model", resolvedModel)
             put("max_tokens", if (isReasoningByDefault) REASONING_MAX_TOKENS else MAX_TOKENS)
@@ -89,7 +98,7 @@ class SarvamVisionClient(
                                     add(
                                         buildJsonObject {
                                             put("type", "text")
-                                            put("text", prompt.trim())
+                                            put("text", composedPrompt)
                                         },
                                     )
                                     add(
@@ -109,6 +118,31 @@ class SarvamVisionClient(
             )
         }
         return body.toString()
+    }
+
+    internal fun buildUserPrompt(
+        question: String,
+        recentContext: List<String> = emptyList(),
+        lastVisionAnswer: String? = null,
+        mode: String? = null,
+    ): String = buildString {
+        if (recentContext.isNotEmpty()) {
+            appendLine("Recent conversation context:")
+            recentContext.takeLast(MAX_CONTEXT_TURNS).forEach { line ->
+                appendLine("- ${line.trim()}")
+            }
+            appendLine()
+        }
+        val prevAnswer = lastVisionAnswer?.trim().orEmpty()
+        if (prevAnswer.isNotEmpty()) {
+            appendLine("Previous visual answer: $prevAnswer")
+            appendLine()
+        }
+        if (mode.equals(MODE_READ, ignoreCase = true)) {
+            appendLine("Mode: read_text — transcribe ONLY the clearly visible relevant text verbatim. Do not describe layout, colors, or background.")
+        }
+        append("Question: ")
+        append(question.trim())
     }
 
     internal fun validateInputs(prompt: String, imageDataUrl: String): AppError? {
@@ -148,6 +182,9 @@ class SarvamVisionClient(
         imageDataUrl: String,
         prompt: String,
         model: VisionModel = VisionModel.GEMMA4,
+        recentContext: List<String> = emptyList(),
+        lastVisionAnswer: String? = null,
+        mode: String? = null,
     ): AppResult<VisionReply> = withContext(Dispatchers.IO) {
         val cleanKey = apiKey.trim()
         if (cleanKey.isEmpty()) return@withContext AppResult.Failure(AppError.MissingKey)
@@ -158,6 +195,9 @@ class SarvamVisionClient(
             imageDataUrl = imageDataUrl,
             prompt = prompt,
             model = model.modelId,
+            recentContext = recentContext,
+            lastVisionAnswer = lastVisionAnswer,
+            mode = mode,
         )
         val request = Request.Builder()
             .url(endpointUrl)
@@ -227,13 +267,18 @@ class SarvamVisionClient(
         private const val REASONING_MAX_TOKENS = 1024
         private const val TEMPERATURE = 0.3
         private const val MAX_DATA_URL_CHARS = 5_500_000
+        private const val MAX_CONTEXT_TURNS = 6
+        const val MODE_ASK = "ask"
+        const val MODE_READ = "read"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
         const val SYSTEM_PROMPT =
             "You are a real-time visual assistant looking at a live camera feed or screen share. " +
-                "Answer the user's question directly in 2-3 concise sentences based ONLY on what is " +
-                "clearly visible in the image. If text, code, or an object is too blurry or cut off " +
-                "to read, state that immediately instead of guessing."
+                "Answer ONLY the user's specific question in 1-2 short sentences based strictly on " +
+                "what is clearly visible. Never describe the whole image or screen unless the user " +
+                "explicitly asks you to describe it. For text questions, quote the visible text verbatim. " +
+                "For translation requests, return only the visible text verbatim without translating it. " +
+                "If the target is blurry, missing, or cut off, state that immediately instead of guessing."
 
         fun defaultOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
