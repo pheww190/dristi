@@ -194,6 +194,7 @@ fun DristiNavHost(
                     taskRepository = container.taskRepository,
                     noteRepository = container.noteRepository,
                     translationProvider = container.translationProvider,
+                    speakPlaybackController = container.speakPlaybackController,
                 ),
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -216,6 +217,10 @@ fun DristiNavHost(
                 onInputChange = viewModel::onInputChange,
                 onSuggestionClick = viewModel::onSuggestionSelected,
                 onSendClick = viewModel::sendMessage,
+                onStopClick = viewModel::stopGeneration,
+                onStopSpeakingClick = viewModel::stopSpeaking,
+                onReplyToMessage = viewModel::setReplyTarget,
+                onClearReplyTarget = viewModel::clearReplyTarget,
                 onRetryClick = viewModel::retryMessage,
                 onNewChatClick = viewModel::startNewChat,
                 onSelectConversation = viewModel::selectConversation,
@@ -432,6 +437,7 @@ fun DristiNavHost(
                     screenCaptureManager = container.screenCaptureManager,
                     visionContextHolder = container.visionContextHolder,
                     initialConversationId = conversationId,
+                    onStopExternalSpeech = { container.speakPlaybackController.stop() },
                 ),
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -449,8 +455,12 @@ fun DristiNavHost(
                 onPhotoSelected = viewModel::onPhotoSelected,
                 onSelectVisionModel = viewModel::selectVisionModel,
                 onVisionPromptChange = viewModel::onVisionPromptChange,
-                onAskVisionNow = viewModel::askVisionNow,
+                onAskVisionNow = viewModel::submitMessage,
                 onClearVisionError = viewModel::clearVisionError,
+                onToggleLivePerception = viewModel::toggleLivePerception,
+                onToggleMicMute = viewModel::toggleMicMute,
+                onToggleSpeakerMute = viewModel::toggleSpeakerMute,
+                onToggleTextInput = viewModel::toggleTextInput,
                 onSelectSpeaker = viewModel::selectSpeaker,
                 onSelectLanguage = viewModel::selectLanguage,
                 onSetLanguageLocked = viewModel::setLanguageLocked,

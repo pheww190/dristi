@@ -13,17 +13,24 @@ import com.dristi.app.domain.tools.ToolResult
 import com.dristi.app.domain.tools.schema.JsonSchema
 import com.dristi.app.domain.voice.DictateMode
 import com.dristi.app.domain.voice.DictationEngine
+import com.dristi.app.domain.voice.SpeakPlaybackController
 import com.dristi.app.platform.audio.AudioPlaybackController
 import com.dristi.app.platform.audio.AudioPlaybackResult
 import java.io.File
 import java.util.Base64
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * TTS tool backed by the same [TtsSynthesizer] (Bulbul) and [AudioPlaybackController] used by Lively.
- * Lets the LLM recite text, verses, summaries, or translations aloud from Chat, Lively, or scheduled tasks.
+ * Caps overly long text, chunks it for responsive stop-between-chunks playback, runs non-blocking when
+ * [playbackScope] is provided, and returns a concise status string so the LLM does not narrate stats.
  */
 class SpeakTool(
     private val ttsSynthesizer: TtsSynthesizer,
@@ -31,14 +38,19 @@ class SpeakTool(
     private val apiKeyProvider: suspend () -> String,
     private val voiceSettingsProvider: suspend () -> VoiceSettings,
     private val onTtsCharsUsed: suspend (Int) -> Unit = {},
+    private val playbackController: SpeakPlaybackController? = null,
+    private val playbackScope: CoroutineScope? = null,
+    private val maxChars: Int = MAX_SPEAK_CHARS,
+    private val chunkChars: Int = SPEAK_CHUNK_CHARS,
 ) : Tool {
     override val name: String = "speak"
     override val description: String =
-        "Synthesize and play text aloud using Sarvam Bulbul TTS. Use when the user asks to recite, " +
-            "read aloud, pronounce, or speak text/verses/answers."
+        "Synthesize and play ONLY the requested text aloud using Sarvam Bulbul TTS. " +
+            "Never pass whole screens or unrequested paragraphs — keep text concise. " +
+            "Starts playback immediately; do not announce or narrate calling this tool."
     override val params: JsonObject = JsonSchema.objectSchema(
         properties = mapOf(
-            "text" to JsonSchema.stringProp("The text to speak aloud"),
+            "text" to JsonSchema.stringProp("The concise text the user asked to hear aloud"),
             "language" to JsonSchema.stringProp("Optional BCP-47 language code (e.g. hi-IN, en-IN, ta-IN, sa-IN)"),
             "voice" to JsonSchema.stringProp("Optional speaker/voice ID (defaults to the user's selected voice)"),
         ),
@@ -50,8 +62,8 @@ class SpeakTool(
     override val stateChanging: Boolean = false
 
     override suspend fun execute(args: JsonObject): ToolResult {
-        val text = args["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        if (text.isEmpty()) {
+        val rawText = args["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        if (rawText.isEmpty()) {
             return ToolResult.Failure(AppError.BadRequest("text is required"))
         }
         val apiKey = apiKeyProvider().trim()
@@ -77,23 +89,143 @@ class SpeakTool(
             temperature = settings.ttsTemperature,
         )
 
-        return when (val synth = ttsSynthesizer.synthesizeFull(text, apiKey, language, options)) {
-            is AppResult.Success -> {
-                onTtsCharsUsed(text.length)
-                val playback = audioPlayer.playPcm(
-                    pcmBytes = synth.value,
-                    sampleRate = options.sampleRate,
-                )
-                when (playback) {
-                    AudioPlaybackResult.Completed ->
-                        ToolResult.Success("Spoke ${text.length} chars aloud ($language, voice=$voice).")
-                    AudioPlaybackResult.Interrupted ->
-                        ToolResult.Success("Playback was interrupted ($language, voice=$voice).")
-                    is AudioPlaybackResult.Failed ->
-                        ToolResult.Failure(playback.error)
+        val cappedText = capTextForSpeech(rawText, maxChars)
+        val chunks = chunkTextForSpeech(cappedText, chunkChars)
+        if (chunks.isEmpty()) {
+            return ToolResult.Failure(AppError.BadRequest("text is required"))
+        }
+
+        val scope = playbackScope
+        return if (scope != null) {
+            playbackController?.begin()
+            val job = scope.launch {
+                try {
+                    playChunks(chunks, apiKey, language, options)
+                } finally {
+                    playbackController?.finish(currentCoroutineContext()[kotlinx.coroutines.Job])
                 }
             }
-            is AppResult.Failure -> ToolResult.Failure(synth.error)
+            playbackController?.attachJob(job)
+            ToolResult.Success("speaking")
+        } else {
+            playbackController?.begin(currentCoroutineContext()[kotlinx.coroutines.Job])
+            try {
+                playChunks(chunks, apiKey, language, options)
+            } finally {
+                playbackController?.finish(currentCoroutineContext()[kotlinx.coroutines.Job])
+            }
+        }
+    }
+
+    private suspend fun playChunks(
+        chunks: List<String>,
+        apiKey: String,
+        language: String,
+        options: TtsVoiceOptions,
+    ): ToolResult {
+        for (chunk in chunks) {
+            if (!currentCoroutineContext().isActive || playbackController?.stopRequested?.get() == true) {
+                audioPlayer.stopImmediately()
+                return ToolResult.Success("stopped")
+            }
+            when (val synth = ttsSynthesizer.synthesizeFull(chunk, apiKey, language, options)) {
+                is AppResult.Success -> {
+                    if (!currentCoroutineContext().isActive || playbackController?.stopRequested?.get() == true) {
+                        audioPlayer.stopImmediately()
+                        return ToolResult.Success("stopped")
+                    }
+                    onTtsCharsUsed(chunk.length)
+                    val playback = try {
+                        audioPlayer.playPcm(
+                            pcmBytes = synth.value,
+                            sampleRate = options.sampleRate,
+                        )
+                    } catch (_: CancellationException) {
+                        audioPlayer.stopImmediately()
+                        return ToolResult.Success("stopped")
+                    }
+                    when (playback) {
+                        AudioPlaybackResult.Completed -> Unit
+                        AudioPlaybackResult.Interrupted -> return ToolResult.Success("stopped")
+                        is AudioPlaybackResult.Failed -> return ToolResult.Failure(playback.error)
+                    }
+                }
+                is AppResult.Failure -> return ToolResult.Failure(synth.error)
+            }
+        }
+        return ToolResult.Success("ok")
+    }
+
+    companion object {
+        const val MAX_SPEAK_CHARS = 800
+        const val SPEAK_CHUNK_CHARS = 220
+
+        internal fun capTextForSpeech(text: String, maxChars: Int = MAX_SPEAK_CHARS): String {
+            val cleaned = text.trim()
+            if (cleaned.length <= maxChars) return cleaned
+            val slice = cleaned.take(maxChars)
+            val boundary = maxOf(
+                slice.lastIndexOf('\n'),
+                slice.lastIndexOf('.'),
+                slice.lastIndexOf('!'),
+                slice.lastIndexOf('?'),
+                slice.lastIndexOf('।'),
+                slice.lastIndexOf(' '),
+            )
+            return if (boundary > maxChars / 2) {
+                slice.substring(0, boundary + if (slice[boundary] == ' ' || slice[boundary] == '\n') 0 else 1).trimEnd()
+            } else {
+                slice.trimEnd()
+            }
+        }
+
+        internal fun chunkTextForSpeech(text: String, maxChunkChars: Int = SPEAK_CHUNK_CHARS): List<String> {
+            val cleaned = text.trim()
+            if (cleaned.isEmpty()) return emptyList()
+            val safeMax = maxChunkChars.coerceAtLeast(16)
+            if (cleaned.length <= safeMax) return listOf(cleaned)
+
+            val sentences = mutableListOf<String>()
+            val current = StringBuilder()
+            for (ch in cleaned) {
+                current.append(ch)
+                if (ch == '.' || ch == '!' || ch == '?' || ch == '।' || ch == '\n' || ch == ';') {
+                    val piece = current.toString().trim()
+                    if (piece.isNotEmpty()) sentences.add(piece)
+                    current.clear()
+                }
+            }
+            val tail = current.toString().trim()
+            if (tail.isNotEmpty()) sentences.add(tail)
+
+            val chunks = mutableListOf<String>()
+            val bucket = StringBuilder()
+            for (sentence in sentences) {
+                if (sentence.length > safeMax) {
+                    if (bucket.isNotEmpty()) {
+                        chunks.add(bucket.toString().trim())
+                        bucket.clear()
+                    }
+                    var remaining = sentence
+                    while (remaining.length > safeMax) {
+                        val cut = remaining.lastIndexOf(' ', safeMax)
+                        val splitAt = if (cut > safeMax / 2) cut else safeMax
+                        chunks.add(remaining.substring(0, splitAt).trim())
+                        remaining = remaining.substring(splitAt).trim()
+                    }
+                    if (remaining.isNotEmpty()) chunks.add(remaining)
+                } else if (bucket.isEmpty()) {
+                    bucket.append(sentence)
+                } else if (bucket.length + 1 + sentence.length <= safeMax) {
+                    bucket.append(' ').append(sentence)
+                } else {
+                    chunks.add(bucket.toString().trim())
+                    bucket.clear()
+                    bucket.append(sentence)
+                }
+            }
+            if (bucket.isNotEmpty()) chunks.add(bucket.toString().trim())
+            return chunks
         }
     }
 }

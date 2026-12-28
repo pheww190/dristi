@@ -106,6 +106,15 @@ class ToolRegistry(
                     addAll(VOICE_TOOL_NAMES)
                     addAll(CORE_TOOL_NAMES)
                 }
+                RouteIntent.VISION -> {
+                    addAll(VISION_TOOL_NAMES)
+                    addAll(TRANSLATE_TOOL_NAMES)
+                    addAll(CORE_TOOL_NAMES)
+                }
+                RouteIntent.AUDIO -> {
+                    addAll(AUDIO_TOOL_NAMES)
+                    addAll(CORE_TOOL_NAMES)
+                }
             }
             if (alwaysIncludeVoiceTools) {
                 addAll(VOICE_TOOL_NAMES)
@@ -129,11 +138,49 @@ class ToolRegistry(
     fun schemasForPlan(
         plan: TurnPlan,
         alwaysIncludeVoiceTools: Boolean = true,
-    ): List<JsonObject> = schemasForDecision(
-        decision = plan.decision,
-        alwaysIncludeVoiceTools = alwaysIncludeVoiceTools,
-        extraToolNames = plan.extraToolNames,
-    )
+        visualSourceAvailable: Boolean = true,
+    ): List<JsonObject> {
+        val allowedNames = allowedToolNamesForPlan(
+            plan = plan,
+            alwaysIncludeVoiceTools = alwaysIncludeVoiceTools,
+            visualSourceAvailable = visualSourceAvailable,
+        )
+        if (allowedNames.isEmpty()) return emptyList()
+        return tools
+            .filter { it.name in allowedNames }
+            .map { tool ->
+                JsonSchema.functionToolSchema(
+                    name = tool.name,
+                    description = tool.description,
+                    parameters = tool.params,
+                )
+            }
+    }
+
+    /**
+     * Single source of truth for the exact tool names attached for a [TurnPlan].
+     * Used for both tool schemas and the dynamic voice system prompt so the model is
+     * never told about tools that aren't actually attached this turn.
+     */
+    fun allowedToolNamesForPlan(
+        plan: TurnPlan,
+        alwaysIncludeVoiceTools: Boolean = true,
+        visualSourceAvailable: Boolean = true,
+    ): Set<String> {
+        val base = if (plan.decision.usedFallback) {
+            byName.keys
+        } else {
+            schemasForDecision(
+                decision = plan.decision,
+                alwaysIncludeVoiceTools = alwaysIncludeVoiceTools,
+                extraToolNames = plan.extraToolNames,
+            ).mapNotNull { schema ->
+                (schema["function"] as? JsonObject)?.get("name")
+                    ?.let { (it as? JsonPrimitive)?.contentOrNull }
+            }.toSet()
+        }
+        return if (visualSourceAvailable) base else (base - VISION_TOOL_NAMES)
+    }
 
     companion object {
         val CORE_TOOL_NAMES: Set<String> = setOf(

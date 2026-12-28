@@ -31,6 +31,7 @@ import com.dristi.app.domain.chat.ChatEvent
 import com.dristi.app.domain.chat.ChatService
 import com.dristi.app.domain.lively.SttEngine
 import com.dristi.app.domain.tools.ActiveConversationElement
+import com.dristi.app.domain.voice.SpeakPlaybackController
 import com.dristi.app.domain.voice.VoiceSettingsResolver
 import com.dristi.app.platform.documents.DocumentPreprocessor
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +55,8 @@ data class ChatUiState(
     val conversations: List<Conversation> = emptyList(),
     val input: String = "",
     val isSending: Boolean = false,
+    val isSpeaking: Boolean = false,
+    val replyToMessage: ChatMessage? = null,
     val hasApiKey: Boolean = false,
     val languageCode: String = SettingsRepository.DEFAULT_LANGUAGE,
     val sttEngine: SttEngine = SttEngine.ANDROID_ON_DEVICE,
@@ -89,6 +92,7 @@ class ChatViewModel(
     private val taskRepository: TaskRepository? = null,
     private val noteRepository: NoteRepository? = null,
     private val translationProvider: com.dristi.app.domain.translate.TranslationProvider? = null,
+    private val speakPlaybackController: SpeakPlaybackController? = null,
 ) : ViewModel() {
 
     private val activeConversationId = MutableStateFlow<String?>(null)
@@ -120,6 +124,14 @@ class ChatViewModel(
         viewModelScope.launch {
             settingsRepository.voiceSettings.collectLatest { voice ->
                 _uiState.update { it.copy(globalVoiceSettings = voice) }
+            }
+        }
+
+        speakPlaybackController?.let { controller ->
+            viewModelScope.launch {
+                controller.isSpeaking.collectLatest { speaking ->
+                    _uiState.update { it.copy(isSpeaking = speaking) }
+                }
             }
         }
 
@@ -344,6 +356,7 @@ class ChatViewModel(
 
     fun startNewChat() {
         sendJob?.cancel()
+        speakPlaybackController?.stop()
         activeConversationId.value = null
         _uiState.update {
             it.copy(
@@ -352,6 +365,7 @@ class ChatViewModel(
                 messages = emptyList(),
                 input = "",
                 isSending = false,
+                replyToMessage = null,
                 error = null,
                 pendingReasoning = null,
                 pendingToolCalls = emptyList(),
@@ -363,6 +377,7 @@ class ChatViewModel(
     fun selectConversation(id: String) {
         if (id == activeConversationId.value) return
         sendJob?.cancel()
+        speakPlaybackController?.stop()
         val match = _uiState.value.conversations.find { it.id == id }
         activeConversationId.value = id
         _uiState.update {
@@ -370,6 +385,7 @@ class ChatViewModel(
                 conversationId = id,
                 title = match?.title ?: ChatRepository.DEFAULT_TITLE,
                 isSending = false,
+                replyToMessage = null,
                 error = null,
                 pendingReasoning = null,
                 pendingToolCalls = emptyList(),
@@ -388,10 +404,37 @@ class ChatViewModel(
         viewModelScope.launch {
             if (activeConversationId.value == id) {
                 sendJob?.cancel()
-                _uiState.update { it.copy(isSending = false, error = null) }
+                speakPlaybackController?.stop()
+                _uiState.update { it.copy(isSending = false, replyToMessage = null, error = null) }
             }
             chatRepository.deleteConversation(id)
         }
+    }
+
+    fun stopGeneration() {
+        sendJob?.cancel()
+        sendJob = null
+        speakPlaybackController?.stop()
+        _uiState.update {
+            it.copy(
+                isSending = false,
+                pendingReasoning = null,
+                pendingToolCalls = emptyList(),
+                activeToolName = null,
+            )
+        }
+    }
+
+    fun stopSpeaking() {
+        speakPlaybackController?.stop()
+    }
+
+    fun setReplyTarget(message: ChatMessage) {
+        _uiState.update { it.copy(replyToMessage = message) }
+    }
+
+    fun clearReplyTarget() {
+        _uiState.update { it.copy(replyToMessage = null) }
     }
 
     fun onMicPermissionDenied() {
@@ -475,12 +518,15 @@ class ChatViewModel(
     fun sendMessage() {
         val text = _uiState.value.input.trim()
         if (text.isEmpty() || _uiState.value.isSending) return
+        val replyTarget = _uiState.value.replyToMessage
+        val outgoingText = formatMessageWithReply(replyTarget, text)
 
         sendJob?.cancel()
         sendJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     input = "",
+                    replyToMessage = null,
                     isSending = true,
                     error = null,
                     pendingReasoning = null,
@@ -499,7 +545,7 @@ class ChatViewModel(
             chatRepository.appendMessage(
                 conversationId = conversationId,
                 role = Role.USER,
-                content = text,
+                content = outgoingText,
                 status = MessageStatus.COMPLETE,
             )
 
@@ -717,6 +763,7 @@ class ChatViewModel(
         private val taskRepository: TaskRepository? = null,
         private val noteRepository: NoteRepository? = null,
         private val translationProvider: com.dristi.app.domain.translate.TranslationProvider? = null,
+        private val speakPlaybackController: SpeakPlaybackController? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -730,10 +777,27 @@ class ChatViewModel(
                 taskRepository,
                 noteRepository,
                 translationProvider,
+                speakPlaybackController,
             ) as T
     }
 
-    private companion object {
-        const val MAX_DOC_CONTEXT_CHARS = 12_000
+    companion object {
+        private const val MAX_DOC_CONTEXT_CHARS = 12_000
+        const val MAX_REPLY_SNIPPET_CHARS = 120
+
+        internal fun formatMessageWithReply(replyTo: ChatMessage?, userText: String): String {
+            val cleaned = userText.trim()
+            val targetText = replyTo?.text
+                ?.replace(Regex("\\s+"), " ")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: return cleaned
+            val snippet = if (targetText.length > MAX_REPLY_SNIPPET_CHARS) {
+                targetText.take(MAX_REPLY_SNIPPET_CHARS - 1).trimEnd() + "…"
+            } else {
+                targetText
+            }
+            return "> \"$snippet\"\n\n$cleaned"
+        }
     }
 }

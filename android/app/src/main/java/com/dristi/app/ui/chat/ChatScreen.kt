@@ -9,11 +9,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.core.content.FileProvider
 import java.io.File
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import com.dristi.app.data.chat.ChatMessage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -134,6 +139,10 @@ fun ChatScreen(
     onInputChange: (String) -> Unit,
     onSuggestionClick: (String) -> Unit,
     onSendClick: () -> Unit,
+    onStopClick: () -> Unit = {},
+    onStopSpeakingClick: () -> Unit = {},
+    onReplyToMessage: (ChatMessage) -> Unit = {},
+    onClearReplyTarget: () -> Unit = {},
     onRetryClick: (String) -> Unit,
     onNewChatClick: () -> Unit,
     onSelectConversation: (String) -> Unit,
@@ -556,6 +565,84 @@ fun ChatScreen(
                             }
                         }
                     }
+                    if (uiState.isSpeaking) {
+                        val stopTint = MaterialTheme.colorScheme.onErrorContainer
+                        Surface(
+                            shape = RoundedCornerShape(DristiRadii.Pill),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = stopTint,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(DristiRadii.Pill))
+                                .clickable(role = Role.Button, onClick = onStopSpeakingClick),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Canvas(modifier = Modifier.size(10.dp)) {
+                                    drawRoundRect(
+                                        color = stopTint,
+                                        topLeft = Offset.Zero,
+                                        size = Size(size.width, size.height),
+                                        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+                                    )
+                                }
+                                Text(
+                                    text = "Stop speaking",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                )
+                            }
+                        }
+                    }
+                    uiState.replyToMessage?.let { target ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.dp)
+                                        .height(28.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(MaterialTheme.colorScheme.primary),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (target.role == com.dristi.app.data.chat.Role.USER) "Replying to you" else "Replying to Dristi",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Text(
+                                        text = target.text.replace(Regex("\\s+"), " ").trim(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onClearReplyTarget,
+                                    modifier = Modifier.size(28.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = "Cancel reply",
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                     ChatComposer(
                         value = uiState.input,
                         isSending = uiState.isSending,
@@ -567,6 +654,7 @@ fun ChatScreen(
                         onMicClick = handleMicClick,
                         onSelectSttEngine = onSelectSttEngine,
                         onSendClick = onSendClick,
+                        onStopClick = onStopClick,
                     )
                 }
             },
@@ -652,6 +740,11 @@ fun ChatScreen(
                                 message = message,
                                 onRetry = if (message.status == MessageStatus.ERROR) {
                                     { onRetryClick(message.id) }
+                                } else {
+                                    null
+                                },
+                                onReply = if (message.status == MessageStatus.COMPLETE && message.text.isNotBlank()) {
+                                    { onReplyToMessage(message) }
                                 } else {
                                     null
                                 },
@@ -1174,6 +1267,7 @@ private fun ChatComposer(
     onMicClick: () -> Unit,
     onSelectSttEngine: (SttEngine) -> Unit,
     onSendClick: () -> Unit,
+    onStopClick: () -> Unit = {},
 ) {
     val canSend = value.isNotBlank() && !isSending
     val sendDesc = stringResource(R.string.cd_send)
@@ -1334,27 +1428,47 @@ private fun ChatComposer(
                         .size(48.dp)
                         .clip(CircleShape)
                         .clickable(
-                            enabled = canSend,
+                            enabled = isSending || canSend,
                             role = Role.Button,
-                            onClick = onSendClick,
+                            onClick = if (isSending) onStopClick else onSendClick,
                         )
-                        .semantics { contentDescription = sendDesc },
+                        .semantics { contentDescription = if (isSending) "Stop" else sendDesc },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .alpha(if (canSend) 1f else 0.45f)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.outline),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arrow_up),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
-                        )
+                    if (isSending) {
+                        val stopIconColor = MaterialTheme.colorScheme.onErrorContainer
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.errorContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Canvas(modifier = Modifier.size(14.dp)) {
+                                drawRoundRect(
+                                    color = stopIconColor,
+                                    topLeft = Offset.Zero,
+                                    size = Size(size.width, size.height),
+                                    cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+                                )
+                            }
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .alpha(if (canSend) 1f else 0.45f)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.outline),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_arrow_up),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
                     }
                 }
             }

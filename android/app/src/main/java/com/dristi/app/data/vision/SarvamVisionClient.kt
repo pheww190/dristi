@@ -133,11 +133,6 @@ class SarvamVisionClient(
             }
             appendLine()
         }
-        val prevAnswer = lastVisionAnswer?.trim().orEmpty()
-        if (prevAnswer.isNotEmpty()) {
-            appendLine("Previous visual answer: $prevAnswer")
-            appendLine()
-        }
         if (mode.equals(MODE_READ, ignoreCase = true)) {
             appendLine("Mode: read_text — transcribe ONLY the clearly visible relevant text verbatim. Do not describe layout, colors, or background.")
         }
@@ -274,10 +269,12 @@ class SarvamVisionClient(
 
         const val SYSTEM_PROMPT =
             "You are a real-time visual assistant looking at a live camera feed or screen share. " +
-                "Answer ONLY the user's specific question in 1-2 short sentences based strictly on " +
-                "what is clearly visible. Never describe the whole image or screen unless the user " +
-                "explicitly asks you to describe it. For text questions, quote the visible text verbatim. " +
-                "For translation requests, return only the visible text verbatim without translating it. " +
+                "Focus ONLY on the main, highlighted, selected, or centred subject/text the user is pointing at. " +
+                "Ignore peripheral clutter, ads, status bars, navigation bars, star ratings, download badges, and unrelated background text. " +
+                "Answer ONLY the user's specific question in 1-2 short sentences based strictly on what is clearly visible. " +
+                "Never describe the whole image or screen unless the user explicitly asks you to describe it. " +
+                "For text questions, quote only the relevant visible text verbatim. " +
+                "For translation requests, return only the main visible text verbatim without translating it. " +
                 "If the target is blurry, missing, or cut off, state that immediately instead of guessing."
 
         fun defaultOkHttpClient(): OkHttpClient = OkHttpClient.Builder()

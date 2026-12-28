@@ -44,6 +44,8 @@ class OpenAiChatService(
     private val includeTools: Boolean = false,
     private val systemPrompt: String? = null,
     private val systemPromptProvider: (() -> String?)? = null,
+    private val requestSystemPromptProvider: (suspend (history: List<ChatMessage>, attachedToolNames: Set<String>) -> String?)? = null,
+    private val onTurnDiagnostics: ((attachedToolNames: Set<String>, executedToolNames: List<String>) -> Unit)? = null,
     private val httpClient: HttpClient = defaultHttpClient(),
     private val json: Json = defaultJson,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -91,7 +93,6 @@ class OpenAiChatService(
             return@flow
         }
 
-        val workingMessages = buildRequest(history = history, model = model).messages.toMutableList()
         val tools = if (includeTools) {
             val latestUserText = history.lastOrNull { it.role == Role.USER }?.text.orEmpty()
             val resolved = when {
@@ -106,6 +107,22 @@ class OpenAiChatService(
             resolved.takeIf { it.isNotEmpty() }
         } else {
             null
+        }
+        val attachedToolNames: Set<String> = tools.orEmpty().mapNotNull { schema ->
+            (schema["function"] as? JsonObject)?.get("name")
+                ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+        }.toSet()
+        val workingMessages = buildRequest(history = history, model = model).messages.toMutableList()
+        if (requestSystemPromptProvider != null) {
+            val dynamicPrompt = runCatching { requestSystemPromptProvider.invoke(history, attachedToolNames) }
+                .getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+            if (dynamicPrompt != null) {
+                if (workingMessages.isNotEmpty() && workingMessages.first().role == "system") {
+                    workingMessages[0] = ChatCompletionMessage(role = "system", content = dynamicPrompt)
+                } else {
+                    workingMessages.add(0, ChatCompletionMessage(role = "system", content = dynamicPrompt))
+                }
+            }
         }
         val collectedReasoning = mutableListOf<String>()
         val collectedToolCalls = mutableListOf<ToolCallRecord>()
@@ -172,6 +189,7 @@ class OpenAiChatService(
             if (requestedCalls.isEmpty() || toolExecutor == null || iteration == MAX_TOOL_ITERATIONS) {
                 val finalText = extracted.content.trim()
                 if (finalText.isEmpty()) {
+                    onTurnDiagnostics?.invoke(attachedToolNames, collectedToolCalls.map { it.toolName })
                     emit(
                         ChatEvent.Failed(
                             error = AppError.MalformedResponse(
@@ -186,6 +204,7 @@ class OpenAiChatService(
                         ),
                     )
                 } else {
+                    onTurnDiagnostics?.invoke(attachedToolNames, collectedToolCalls.map { it.toolName })
                     emit(
                         ChatEvent.Completed(
                             text = finalText,

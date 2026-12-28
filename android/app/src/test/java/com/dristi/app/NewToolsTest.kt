@@ -74,9 +74,9 @@ class NewToolsTest {
             assertTrue(lastBody.contains("Look at this receipt"))
             assertNotNull(holder.lastVisionEntry)
 
-            val followUp = seeTool.execute(buildJsonObject { put("question", "What was the total?") })
+            val followUp = seeTool.execute(buildJsonObject { put("question", "What is the total now?") })
             assertTrue(followUp is ToolResult.Success)
-            assertTrue(lastBody.contains("Previous visual answer: Total due:"))
+            assertFalse("P2: Must not inject stale previous visual answer", lastBody.contains("Previous visual answer"))
 
             // Online-only tools stay outside OfflineToolAllowlist.
             assertFalse(OfflineToolAllowlist.isAllowed("see"))

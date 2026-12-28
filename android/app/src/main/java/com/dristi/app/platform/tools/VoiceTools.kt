@@ -200,7 +200,9 @@ class GetVoiceStateTool(
 ) : Tool {
     override val name = "get_voice_state"
     override val permissionId = ToolPermissions.VOICE_CONTROL
-    override val description = "Returns the current voice language, lock status, TTS model, speaker, STT mode, and output mode for this chat."
+    override val description =
+        "Returns the current voice/TTS/language settings for this chat. ONLY call when the user explicitly " +
+            "asks about their voice, TTS, or lock settings — NEVER call to detect what language the user is speaking."
     override val permission: String? = null
     override val specialAccess = SpecialAccess.NONE
     override val stateChanging = false
