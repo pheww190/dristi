@@ -199,13 +199,13 @@ Live at [anandk2662.github.io/dristi](https://anandk2662.github.io/dristi/).
 
 ## Try the test APK
 
-The current test build is at [`android/buildcache/app3.7.apk`](android/buildcache/app3.7.apk).
+The current test build is at [`android/buildcache/apk4.1.apk`](android/buildcache/apk4.1.apk).
 
 **Install with adb (recommended).** Google's Play Protect will warn about a browser-downloaded APK as an
 "unsafe app". Skip that by installing over USB:
 
 ```bash
-adb install -r android/buildcache/app3.7.apk
+adb install -r android/buildcache/apk4.1.apk
 ```
 
 Or install it from the phone (allow "install unknown apps" for your browser / file manager).
