@@ -68,6 +68,8 @@ class VoiceSessionManager(
     private val voiceSettingsResolver: VoiceSettingsResolver? = null,
     private val mayuraTranslator: com.dristi.app.domain.translate.TranslationProvider? = null,
     private val voiceCloneSynthesizer: (suspend (apiKey: String, text: String, languageCode: String, voiceId: String) -> AppResult<ByteArray>)? = null,
+    private val visualSourceProvider: () -> com.dristi.app.domain.vision.VisualSource = { com.dristi.app.domain.vision.VisualSource.NONE },
+    private val liveSceneProvider: () -> String? = { null },
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val externalScope: CoroutineScope? = null,
 ) : VoiceController {
@@ -85,27 +87,22 @@ class VoiceSessionManager(
             toolCalls: List<ToolCallRecord>,
         )
         suspend fun onAssistantReplyFailed(turnId: Long, error: AppError)
+        fun onLanguageChanged(code: String, locked: Boolean) {}
         fun currentConversationId(): String? = null
-        /**
-         * Optional multimodal override used when Camera/Screen/Photo mode is active inside Lively.
-         * Returning `null` falls through to the standard text/tool LLM pipeline.
-         */
-        suspend fun tryVisualReply(
-            turnId: Long,
-            text: String,
-            languageCode: String?,
-        ): com.dristi.app.core.error.AppResult<String>? = null
     }
 
     private val ownScope = externalScope ?: CoroutineScope(SupervisorJob() + dispatcher)
     private val turnIdGenerator = AtomicLong(0L)
     private val activeTurnId = AtomicLong(0L)
     private val sessionActive = AtomicBoolean(false)
+    private val standaloneTextTurnActive = AtomicBoolean(false)
     private val sttBytesStreamed = AtomicLong(0L)
     private val sttBytesFlushed = AtomicLong(0L)
     private val sttDurationReported = AtomicBoolean(false)
     private val pendingSttReconnectLanguage = AtomicReference<String?>(null)
     private val pausedForAudioFocus = AtomicBoolean(false)
+    private val userMicMuted = AtomicBoolean(false)
+    private val userSpeakerMuted = AtomicBoolean(false)
 
     private var sessionJob: Job? = null
     private var sttCollectJob: Job? = null
@@ -194,6 +191,8 @@ class VoiceSessionManager(
                 detectedLanguageCode = canonical,
                 sttMode = currentSettings.sttMode,
                 languageLocked = newLocked,
+                visualSource = visualSourceProvider(),
+                liveSceneSummary = liveSceneProvider(),
             ),
         )
 
@@ -317,6 +316,8 @@ class VoiceSessionManager(
                         detectedLanguageCode = effectiveLang,
                         sttMode = settings.sttMode,
                         languageLocked = settings.languageLocked,
+                        visualSource = visualSourceProvider(),
+                        liveSceneSummary = liveSceneProvider(),
                     ),
                 )
 
@@ -374,12 +375,14 @@ class VoiceSessionManager(
                     return@launch
                 }
 
-                audioCapture.setMuted(false)
+                audioCapture.setMuted(userMicMuted.get())
                 _state.update {
                     it.copy(
                         state = VoiceSessionState.LISTENING,
                         partialTranscript = "",
                         error = null,
+                        isMicMuted = userMicMuted.get(),
+                        isSpeakerMuted = userSpeakerMuted.get(),
                     )
                 }
 
@@ -395,6 +398,81 @@ class VoiceSessionManager(
         }
     }
 
+    /**
+     * Feeds a typed message from Lively into the exact same LLM -> tools -> DualVoiceResponseParser
+     * -> Bulbul TTS -> playback pipeline used for live speech turns. Works both while a live mic
+     * session is active and standalone (without starting STT/mic capture).
+     */
+    fun submitTextTurn(text: String, callbacks: TurnCallbacks) {
+        val cleaned = text.trim()
+        if (cleaned.isEmpty()) return
+
+        activeCallbacks = callbacks
+        if (sessionActive.get()) {
+            startTurn(
+                utterance = cleaned,
+                languageCode = null,
+                callbacks = callbacks,
+                isStandaloneTextTurn = false,
+            )
+            return
+        }
+
+        // Cancel any previous standalone turn and resolve API key + voice settings lazily.
+        cancelCurrentTurn()
+        standaloneTextTurnActive.set(true)
+        _state.update {
+            it.copy(
+                state = VoiceSessionState.PROCESSING,
+                partialTranscript = "",
+                error = null,
+                assistantFullText = "",
+                assistantSpokenProgress = 0f,
+                activeToolName = null,
+                assistantReasoning = null,
+                toolCalls = emptyList(),
+            )
+        }
+        ownScope.launch(dispatcher) {
+            try {
+                val apiKey = apiKeyProvider().trim()
+                if (apiKey.isEmpty()) {
+                    failSession(AppError.MissingKey)
+                    return@launch
+                }
+                val convId = callbacks.currentConversationId()
+                val settings = voiceSettingsResolver?.resolve(convId) ?: voiceSettingsProvider()
+                val effectiveLang = SarvamVoiceConfig.normalizeLanguageCode(settings.languageCode)
+                currentApiKey = apiKey
+                currentSettings = settings.copy(languageCode = effectiveLang)
+                _state.update {
+                    it.copy(
+                        bargeInEnabled = settings.bargeInEnabled,
+                        autoDetectLanguage = settings.autoDetectLanguage && !settings.languageLocked,
+                        languageLocked = settings.languageLocked,
+                        outputMode = settings.outputMode,
+                        sttMode = settings.sttMode,
+                        ttsModel = settings.ttsModel,
+                        ttsSpeaker = settings.ttsSpeaker,
+                        effectiveLanguageCode = effectiveLang,
+                        detectedLanguageCode = if (settings.languageLocked) effectiveLang else it.detectedLanguageCode,
+                    )
+                }
+                startTurn(
+                    utterance = cleaned,
+                    languageCode = null,
+                    callbacks = callbacks,
+                    isStandaloneTextTurn = true,
+                )
+            } catch (_: CancellationException) {
+                standaloneTextTurnActive.set(false)
+            } catch (e: Exception) {
+                Log.e(TAG, "Standalone text turn setup failed: ${e.message}", e)
+                failSession(AppError.VoiceServiceError("Voice", e.message ?: "Unexpected error"))
+            }
+        }
+    }
+
     fun pauseForAudioFocus() {
         if (!sessionActive.get()) return
         pausedForAudioFocus.set(true)
@@ -406,10 +484,26 @@ class VoiceSessionManager(
     fun resumeFromAudioFocus() {
         if (!sessionActive.get()) return
         pausedForAudioFocus.set(false)
-        if (_state.value.state == VoiceSessionState.LISTENING || currentSettings.bargeInEnabled) {
+        if (!userMicMuted.get() && (_state.value.state == VoiceSessionState.LISTENING || currentSettings.bargeInEnabled)) {
             audioCapture.setMuted(false)
         }
         Log.d(TAG, "Voice session resumed after audio focus gain")
+    }
+
+    fun setMicMuted(muted: Boolean) {
+        userMicMuted.set(muted)
+        if (sessionActive.get()) {
+            audioCapture.setMuted(muted || pausedForAudioFocus.get())
+        }
+        _state.update { it.copy(isMicMuted = muted) }
+    }
+
+    fun setSpeakerMuted(muted: Boolean) {
+        userSpeakerMuted.set(muted)
+        if (muted) {
+            audioPlayer.stopImmediately()
+        }
+        _state.update { it.copy(isSpeakerMuted = muted) }
     }
 
     fun stop() {
@@ -424,6 +518,25 @@ class VoiceSessionManager(
 
     fun setTtsSpeakerLive(speakerId: String) {
         setSpeaker(speakerId)
+    }
+
+    fun refreshSystemPrompt() {
+        val snap = _state.value
+        val activeLang = if (currentSettings.languageLocked) {
+            SarvamVoiceConfig.normalizeLanguageCode(currentSettings.languageCode)
+        } else {
+            SarvamVoiceConfig.normalizeLanguageCode(snap.detectedLanguageCode ?: currentSettings.languageCode)
+        }
+        onSystemPromptUpdate(
+            SarvamVoiceConfig.buildVoiceSystemPrompt(
+                outputMode = currentSettings.outputMode,
+                detectedLanguageCode = activeLang,
+                sttMode = currentSettings.sttMode,
+                languageLocked = currentSettings.languageLocked,
+                visualSource = visualSourceProvider(),
+                liveSceneSummary = liveSceneProvider(),
+            ),
+        )
     }
 
     fun resetToIdle() {
@@ -513,7 +626,12 @@ class VoiceSessionManager(
                 val detectedLang = if (currentSettings.languageLocked) {
                     SarvamVoiceConfig.normalizeLanguageCode(currentSettings.languageCode)
                 } else {
-                    cleanLanguageCode(event.languageCode)
+                    val fallback = _state.value.detectedLanguageCode ?: currentSettings.languageCode
+                    LanguageSwitchDetector.inferLanguageFromUtterance(
+                        text = event.text,
+                        sttLanguageCode = event.languageCode,
+                        fallback = fallback,
+                    )
                 }
                 if (detectedLang != null && !currentSettings.languageLocked) {
                     lastPartialLanguageCode = detectedLang
@@ -602,7 +720,7 @@ class VoiceSessionManager(
     ) {
         Log.d(TAG, "Barge-in triggered ($reason): interrupting active turn")
         cancelCurrentTurn()
-        audioCapture.setMuted(false)
+        audioCapture.setMuted(userMicMuted.get() || pausedForAudioFocus.get())
         _state.update {
             it.copy(
                 state = VoiceSessionState.LISTENING,
@@ -619,25 +737,63 @@ class VoiceSessionManager(
         utterance: String,
         languageCode: String?,
         callbacks: TurnCallbacks,
+        isStandaloneTextTurn: Boolean = false,
     ) {
         // Cancel any previous turn and bump turnId so stale results cannot leak into this turn.
         cancelCurrentTurn()
+        if (isStandaloneTextTurn) {
+            standaloneTextTurnActive.set(true)
+        }
         val turnId = turnIdGenerator.incrementAndGet()
         activeTurnId.set(turnId)
 
-        if (!currentSettings.bargeInEnabled) {
-            audioCapture.setMuted(true)
-        } else {
-            audioCapture.setMuted(false)
+        if (sessionActive.get()) {
+            if (!currentSettings.bargeInEnabled || userMicMuted.get()) {
+                audioCapture.setMuted(true)
+            } else {
+                audioCapture.setMuted(false)
+            }
         }
 
-        val resolvedSpokenLanguage = if (currentSettings.languageLocked) {
-            SarvamVoiceConfig.normalizeLanguageCode(currentSettings.languageCode)
-        } else {
-            SarvamVoiceConfig.normalizeLanguageCode(
-                cleanLanguageCode(languageCode)
-                    ?: SarvamVoiceConfig.inferLanguageFromScript(utterance, currentSettings.languageCode),
-            )
+        // H4: Deterministic pre-router for explicit language switch / auto requests before LLM turn.
+        val explicitCommand = LanguageSwitchDetector.detectExplicitSwitch(utterance)
+        val resolvedSpokenLanguage = when (explicitCommand) {
+            is ExplicitLanguageCommand.Switch -> {
+                val targetCode = SarvamVoiceConfig.normalizeLanguageCode(explicitCommand.languageCode)
+                setLanguage(targetCode, lock = true)
+                callbacks.onLanguageChanged(targetCode, true)
+                targetCode
+            }
+            ExplicitLanguageCommand.Auto -> {
+                setLanguage(SarvamVoiceConfig.STT_LANGUAGE_AUTO, lock = false)
+                val unlockedLang = SarvamVoiceConfig.normalizeLanguageCode(currentSettings.languageCode)
+                callbacks.onLanguageChanged(unlockedLang, false)
+                unlockedLang
+            }
+            null -> {
+                if (currentSettings.languageLocked) {
+                    SarvamVoiceConfig.normalizeLanguageCode(currentSettings.languageCode)
+                } else {
+                    val detected = LanguageSwitchDetector.inferLanguageFromUtterance(
+                        text = utterance,
+                        sttLanguageCode = languageCode,
+                        fallback = currentSettings.languageCode,
+                    )
+                    // F4: When auto-detected language changes, re-pick a compatible TTS speaker immediately.
+                    if (!detected.equals(currentSettings.languageCode, ignoreCase = true)) {
+                        val pickedSpeaker = SarvamVoiceConfig.pickSpeakerForLanguage(
+                            modelId = currentSettings.ttsModel,
+                            languageCode = detected,
+                            currentSpeakerId = currentSettings.ttsSpeaker,
+                        ).id
+                        currentSettings = currentSettings.copy(
+                            languageCode = detected,
+                            ttsSpeaker = pickedSpeaker,
+                        )
+                    }
+                    detected
+                }
+            }
         }
 
         val activeOutputMode = currentSettings.outputMode
@@ -647,6 +803,8 @@ class VoiceSessionManager(
                 detectedLanguageCode = resolvedSpokenLanguage,
                 sttMode = currentSettings.sttMode,
                 languageLocked = currentSettings.languageLocked,
+                visualSource = visualSourceProvider(),
+                liveSceneSummary = liveSceneProvider(),
             ),
         )
 
@@ -656,6 +814,9 @@ class VoiceSessionManager(
                 partialTranscript = "",
                 detectedLanguageCode = resolvedSpokenLanguage,
                 effectiveLanguageCode = resolvedSpokenLanguage,
+                languageLocked = currentSettings.languageLocked,
+                autoDetectLanguage = currentSettings.autoDetectLanguage,
+                ttsSpeaker = currentSettings.ttsSpeaker,
                 error = null,
                 activeTurnId = turnId,
                 assistantFullText = "",
@@ -668,6 +829,8 @@ class VoiceSessionManager(
 
         turnJob = ownScope.launch(dispatcher) {
             try {
+                val langBeforeTurn = currentSettings.languageCode
+                val lockBeforeTurn = currentSettings.languageLocked
                 val history = callbacks.onUserTurnFinalized(turnId, utterance, resolvedSpokenLanguage)
                 if (!isCurrentTurn(turnId)) return@launch
 
@@ -676,17 +839,11 @@ class VoiceSessionManager(
                 var replyToolCalls: List<ToolCallRecord> = emptyList()
                 var llmError: AppError? = null
 
-                val visualOverride = callbacks.tryVisualReply(turnId, utterance, resolvedSpokenLanguage)
-                if (!isCurrentTurn(turnId)) return@launch
-
-                if (visualOverride != null) {
-                    when (visualOverride) {
-                        is com.dristi.app.core.error.AppResult.Success -> replyText = visualOverride.value
-                        is com.dristi.app.core.error.AppResult.Failure -> llmError = visualOverride.error
-                    }
-                } else {
-                    withContext(ActiveConversationElement(callbacks.currentConversationId())) {
-                        voiceChatService.send(history).collect { event ->
+                // Every turn routes through voiceChatService so conversation history,
+                // vision tools (`see`/`read_text`), Mayura (`translate_text`), and tool
+                // traces always run uniformly.
+                withContext(ActiveConversationElement(callbacks.currentConversationId())) {
+                    voiceChatService.send(history).collect { event ->
                         if (!isCurrentTurn(turnId)) return@collect
                         when (event) {
                             is ChatEvent.Thinking -> {
@@ -748,7 +905,6 @@ class VoiceSessionManager(
                             }
                             else -> Unit
                         }
-                        }
                     }
                 }
 
@@ -775,7 +931,11 @@ class VoiceSessionManager(
                 // Re-read currentSettings after tool execution so set_voice_language/model/speaker
                 // called by the LLM takes effect immediately for this reply's TTS!
                 val settingsNow = currentSettings
-                val effectiveLangForReply = if (settingsNow.languageLocked) {
+                val languageChangedDuringTurn =
+                    !settingsNow.languageCode.equals(langBeforeTurn, ignoreCase = true) ||
+                        settingsNow.languageLocked != lockBeforeTurn
+                val useSettingsLanguage = settingsNow.languageLocked || languageChangedDuringTurn
+                val effectiveLangForReply = if (useSettingsLanguage) {
                     SarvamVoiceConfig.normalizeLanguageCode(settingsNow.languageCode)
                 } else {
                     resolvedSpokenLanguage
@@ -785,7 +945,7 @@ class VoiceSessionManager(
                     rawContent = assistantRaw,
                     fallbackLanguageCode = effectiveLangForReply,
                 )
-                val finalLanguage = if (settingsNow.languageLocked) {
+                val finalLanguage = if (useSettingsLanguage) {
                     SarvamVoiceConfig.normalizeLanguageCode(settingsNow.languageCode)
                 } else {
                     SarvamVoiceConfig.normalizeLanguageCode(parsed.languageCode)
@@ -856,7 +1016,7 @@ class VoiceSessionManager(
                 val spokenText = SpeechTextSanitizer.sanitizeForSpeech(parsed.voiceText)
                     .ifEmpty { parsed.voiceText }
                 val ttsLanguage = SarvamVoiceConfig.toTtsLanguageCode(
-                    code = if (settingsNow.languageLocked) settingsNow.languageCode else parsed.languageCode,
+                    code = if (useSettingsLanguage) settingsNow.languageCode else parsed.languageCode,
                     fallback = effectiveLangForReply,
                 )
                 val ttsOptions = TtsVoiceOptions(
@@ -873,7 +1033,14 @@ class VoiceSessionManager(
                     temperature = settingsNow.ttsTemperature,
                 )
 
-                val playbackOutcome = if (
+                Log.i(
+                    TAG,
+                    "TurnDebug | turnId=$turnId source=${visualSourceProvider()} lang=$finalLanguage ttsLang=$ttsLanguage speakerMuted=${userSpeakerMuted.get()} calls=${replyToolCalls.map { it.toolName }}",
+                )
+
+                val playbackOutcome = if (userSpeakerMuted.get()) {
+                    AudioPlaybackResult.Completed
+                } else if (
                     effectiveSpeaker == SarvamVoiceConfig.MY_VOICE_SPEAKER_ID &&
                     settingsNow.clonedVoiceId.isNotBlank() &&
                     voiceCloneSynthesizer != null
@@ -917,23 +1084,39 @@ class VoiceSessionManager(
 
                 when (playbackOutcome) {
                     AudioPlaybackResult.Completed, AudioPlaybackResult.Interrupted -> {
-                        if (!pausedForAudioFocus.get()) {
-                            audioCapture.setMuted(false)
+                        if (sessionActive.get()) {
+                            if (!pausedForAudioFocus.get() && !userMicMuted.get()) {
+                                audioCapture.setMuted(false)
+                            }
+                            _state.update {
+                                it.copy(
+                                    state = VoiceSessionState.LISTENING,
+                                    partialTranscript = "",
+                                    error = null,
+                                    assistantSpokenProgress = if (playbackOutcome == AudioPlaybackResult.Completed) {
+                                        1f
+                                    } else {
+                                        it.assistantSpokenProgress
+                                    },
+                                )
+                            }
+                            // Now that the turn has ended cleanly, execute any queued STT reconnect.
+                            applyPendingSttReconnectIfAny()
+                        } else {
+                            standaloneTextTurnActive.set(false)
+                            _state.update {
+                                it.copy(
+                                    state = VoiceSessionState.IDLE,
+                                    partialTranscript = "",
+                                    error = null,
+                                    assistantSpokenProgress = if (playbackOutcome == AudioPlaybackResult.Completed) {
+                                        1f
+                                    } else {
+                                        it.assistantSpokenProgress
+                                    },
+                                )
+                            }
                         }
-                        _state.update {
-                            it.copy(
-                                state = VoiceSessionState.LISTENING,
-                                partialTranscript = "",
-                                error = null,
-                                assistantSpokenProgress = if (playbackOutcome == AudioPlaybackResult.Completed) {
-                                    1f
-                                } else {
-                                    it.assistantSpokenProgress
-                                },
-                            )
-                        }
-                        // Now that the turn has ended cleanly, execute any queued STT reconnect.
-                        applyPendingSttReconnectIfAny()
                     }
                     is AudioPlaybackResult.Failed -> {
                         failSession(playbackOutcome.error)
@@ -1135,6 +1318,7 @@ class VoiceSessionManager(
     private fun cancelCurrentTurn(): Long {
         val invalidated = turnIdGenerator.incrementAndGet()
         activeTurnId.set(invalidated)
+        standaloneTextTurnActive.set(false)
         turnJob?.cancel()
         turnJob = null
         ttsSynthesizer.cancel()
@@ -1143,11 +1327,28 @@ class VoiceSessionManager(
     }
 
     private fun isCurrentTurn(turnId: Long): Boolean =
-        sessionActive.get() && activeTurnId.get() == turnId
+        (sessionActive.get() || standaloneTextTurnActive.get()) && activeTurnId.get() == turnId
 
     private fun failSession(error: AppError) {
         if (error == AppError.InsufficientCredits) {
             ownScope.launch(dispatcher) { onQuotaExhausted() }
+        }
+        if (!sessionActive.get()) {
+            standaloneTextTurnActive.set(false)
+            val settings = currentSettings
+            _state.update {
+                it.copy(
+                    state = VoiceSessionState.ERROR,
+                    error = error,
+                    partialTranscript = "",
+                    effectiveLanguageCode = SarvamVoiceConfig.normalizeLanguageCode(settings.languageCode),
+                    languageLocked = settings.languageLocked,
+                    autoDetectLanguage = settings.autoDetectLanguage && !settings.languageLocked,
+                    ttsModel = settings.ttsModel,
+                    ttsSpeaker = settings.ttsSpeaker,
+                )
+            }
+            return
         }
         tearDownResources(finalState = VoiceSessionState.ERROR, error = error)
     }
@@ -1168,6 +1369,7 @@ class VoiceSessionManager(
     private fun tearDownResources(finalState: VoiceSessionState?, error: AppError? = null) {
         flushStreamedSttSeconds()
         sessionActive.set(false)
+        standaloneTextTurnActive.set(false)
         pausedForAudioFocus.set(false)
         pendingSttReconnectLanguage.set(null)
         cancelCurrentTurn()

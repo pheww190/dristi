@@ -4,6 +4,7 @@ import com.dristi.app.core.error.AppError
 import com.dristi.app.domain.routing.DeviceDomain
 import com.dristi.app.domain.routing.RouteDecision
 import com.dristi.app.domain.routing.RouteIntent
+import com.dristi.app.domain.routing.TurnPlan
 import com.dristi.app.domain.tools.schema.JsonSchema
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -49,12 +50,13 @@ class ToolRegistry(
     fun schemasForDecision(
         decision: RouteDecision,
         alwaysIncludeVoiceTools: Boolean = false,
+        extraToolNames: Set<String> = emptySet(),
     ): List<JsonObject> {
         if (decision.usedFallback) return schemas()
 
         val allowed = buildSet<String> {
             when (decision.intent) {
-                RouteIntent.CHAT -> Unit
+                RouteIntent.CHAT -> addAll(CORE_TOOL_NAMES)
                 RouteIntent.DEVICE_ACTION -> when (decision.deviceDomain) {
                     DeviceDomain.CLOCK -> addAll(CLOCK_TOOL_NAMES)
                     DeviceDomain.NOTES -> addAll(NOTES_TOOL_NAMES)
@@ -100,10 +102,25 @@ class ToolRegistry(
                     add("create_scheduled_task")
                     add("get_device_time")
                 }
+                RouteIntent.LANGUAGE_SWITCH -> {
+                    addAll(VOICE_TOOL_NAMES)
+                    addAll(CORE_TOOL_NAMES)
+                }
+                RouteIntent.VISION -> {
+                    addAll(VISION_TOOL_NAMES)
+                    addAll(TRANSLATE_TOOL_NAMES)
+                    addAll(CORE_TOOL_NAMES)
+                }
+                RouteIntent.AUDIO -> {
+                    addAll(AUDIO_TOOL_NAMES)
+                    addAll(CORE_TOOL_NAMES)
+                }
             }
             if (alwaysIncludeVoiceTools) {
                 addAll(VOICE_TOOL_NAMES)
+                addAll(AUDIO_TOOL_NAMES)
             }
+            addAll(extraToolNames)
         }
 
         if (allowed.isEmpty()) return emptyList()
@@ -118,7 +135,69 @@ class ToolRegistry(
             }
     }
 
+    fun schemasForPlan(
+        plan: TurnPlan,
+        alwaysIncludeVoiceTools: Boolean = true,
+        visualSourceAvailable: Boolean = true,
+    ): List<JsonObject> {
+        val allowedNames = allowedToolNamesForPlan(
+            plan = plan,
+            alwaysIncludeVoiceTools = alwaysIncludeVoiceTools,
+            visualSourceAvailable = visualSourceAvailable,
+        )
+        if (allowedNames.isEmpty()) return emptyList()
+        return tools
+            .filter { it.name in allowedNames }
+            .map { tool ->
+                JsonSchema.functionToolSchema(
+                    name = tool.name,
+                    description = tool.description,
+                    parameters = tool.params,
+                )
+            }
+    }
+
+    /**
+     * Single source of truth for the exact tool names attached for a [TurnPlan].
+     * Used for both tool schemas and the dynamic voice system prompt so the model is
+     * never told about tools that aren't actually attached this turn.
+     */
+    fun allowedToolNamesForPlan(
+        plan: TurnPlan,
+        alwaysIncludeVoiceTools: Boolean = true,
+        visualSourceAvailable: Boolean = true,
+    ): Set<String> {
+        val base = if (plan.decision.usedFallback) {
+            byName.keys
+        } else {
+            schemasForDecision(
+                decision = plan.decision,
+                alwaysIncludeVoiceTools = alwaysIncludeVoiceTools,
+                extraToolNames = plan.extraToolNames,
+            ).mapNotNull { schema ->
+                (schema["function"] as? JsonObject)?.get("name")
+                    ?.let { (it as? JsonPrimitive)?.contentOrNull }
+            }.toSet()
+        }
+        return if (visualSourceAvailable) base else (base - VISION_TOOL_NAMES)
+    }
+
     companion object {
+        val CORE_TOOL_NAMES: Set<String> = setOf(
+            "get_device_time",
+            "chat_internals",
+        )
+
+        val VISION_TOOL_NAMES: Set<String> = setOf(
+            "see",
+            "read_text",
+        )
+
+        val AUDIO_TOOL_NAMES: Set<String> = setOf(
+            "speak",
+            "transcribe",
+        )
+
         val VOICE_TOOL_NAMES: Set<String> = setOf(
             "set_voice_language",
             "get_voice_state",

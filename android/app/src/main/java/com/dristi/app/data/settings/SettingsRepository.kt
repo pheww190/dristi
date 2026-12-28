@@ -51,12 +51,11 @@ data class VoiceSettings(
     val cropMode: LivelyCropMode = LivelyCropMode.USER_DRIVEN,
     val livelyLiveTextEnabled: Boolean = true,
     val livelyVideoEnabled: Boolean = false,
-    val mayuraDisplayText: Boolean = false,
+    val mayuraDisplayText: Boolean = true,
     val clonedVoiceId: String = "",
 )
 
 data class VoiceAgentsConfig(
-    val apiKey: String = "",
     val orgId: String = "",
     val workspaceId: String = "",
     val appId: String = "",
@@ -66,12 +65,7 @@ data class VoiceAgentsConfig(
     val userPhoneNumber: String = "",
 ) {
     val isConfigured: Boolean
-        get() = apiKey.isNotBlank() &&
-            orgId.isNotBlank() &&
-            workspaceId.isNotBlank() &&
-            appId.isNotBlank() &&
-            connectionId.isNotBlank() &&
-            agentPhoneNumber.isNotBlank() &&
+        get() = agentPhoneNumber.isNotBlank() &&
             userPhoneNumber.isNotBlank()
 }
 
@@ -107,7 +101,6 @@ class SettingsRepository(
     private val keyPrismRouterEnabled = booleanPreferencesKey("prism_router_enabled")
     private val keyMayuraDisplayText = booleanPreferencesKey("mayura_display_text")
     private val keyClonedVoiceId = stringPreferencesKey("cloned_voice_id")
-    private val keyVaApiKey = stringPreferencesKey("voice_agents_api_key")
     private val keyVaOrgId = stringPreferencesKey("voice_agents_org_id")
     private val keyVaWorkspaceId = stringPreferencesKey("voice_agents_workspace_id")
     private val keyVaAppId = stringPreferencesKey("voice_agents_app_id")
@@ -163,7 +156,7 @@ class SettingsRepository(
     }
 
     val mayuraDisplayText: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
-        prefs[keyMayuraDisplayText] ?: false
+        prefs[keyMayuraDisplayText] ?: true
     }
 
     val clonedVoiceId: Flow<String> = context.settingsDataStore.data.map { prefs ->
@@ -175,9 +168,7 @@ class SettingsRepository(
     }
 
     val voiceAgentsConfig: Flow<VoiceAgentsConfig> = context.settingsDataStore.data.map { prefs ->
-        val rawVaKey = prefs[keyVaApiKey].orEmpty()
         VoiceAgentsConfig(
-            apiKey = if (rawVaKey.isNotEmpty()) decryptAndScheduleMigration(rawVaKey) else "",
             orgId = prefs[keyVaOrgId].orEmpty(),
             workspaceId = prefs[keyVaWorkspaceId].orEmpty(),
             appId = prefs[keyVaAppId].orEmpty(),
@@ -238,7 +229,7 @@ class SettingsRepository(
             cropMode = savedCropMode,
             livelyLiveTextEnabled = prefs[keyLivelyLiveText] ?: true,
             livelyVideoEnabled = prefs[keyLivelyVideo] ?: false,
-            mayuraDisplayText = prefs[keyMayuraDisplayText] ?: false,
+            mayuraDisplayText = prefs[keyMayuraDisplayText] ?: true,
             clonedVoiceId = prefs[keyClonedVoiceId].orEmpty(),
         )
     }
@@ -476,9 +467,7 @@ class SettingsRepository(
     }
 
     suspend fun saveVoiceAgentsConfig(config: VoiceAgentsConfig) {
-        val encryptedKey = if (config.apiKey.isNotBlank()) apiKeyCipher.encrypt(config.apiKey.trim()) else ""
         context.settingsDataStore.edit { prefs ->
-            if (encryptedKey.isNotEmpty()) prefs[keyVaApiKey] = encryptedKey else prefs.remove(keyVaApiKey)
             prefs[keyVaOrgId] = config.orgId.trim()
             prefs[keyVaWorkspaceId] = config.workspaceId.trim()
             prefs[keyVaAppId] = config.appId.trim()

@@ -41,7 +41,7 @@ data class SettingsUiState(
     val connectionTestStatus: ConnectionTestStatus? = null,
     val feedbackEvent: SettingsFeedback? = null,
     val prismRouterEnabled: Boolean = true,
-    val mayuraDisplayText: Boolean = false,
+    val mayuraDisplayText: Boolean = true,
     val clonedVoiceId: String = "",
     val isRecordingVoiceSample: Boolean = false,
     val isCloningVoice: Boolean = false,

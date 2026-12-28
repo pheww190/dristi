@@ -425,13 +425,30 @@ object SarvamVoiceConfig {
         detectedLanguageCode: String,
         sttMode: SttMode = SttMode.TRANSCRIBE,
         languageLocked: Boolean = false,
+        visualSource: com.dristi.app.domain.vision.VisualSource = com.dristi.app.domain.vision.VisualSource.NONE,
+        attachedToolNames: Set<String>? = null,
+        liveSceneSummary: String? = null,
     ): String {
         val spokenLang = normalizeLanguageCode(detectedLanguageCode)
         val langName = languageDisplayName(spokenLang)
+        val hasTool: (String) -> Boolean = { name -> attachedToolNames == null || name in attachedToolNames }
         val lockRule = if (languageLocked) {
-            "Language LOCK is ON: always respond in $langName ($spokenLang) even if the transcript contains other languages, unless the user explicitly asks you to switch languages (in which case call `set_voice_language`)."
+            "Language LOCK is ON (applies to voice/TTS turns): respond in $langName ($spokenLang) unless the user explicitly asks you to switch languages (in which case call `set_voice_language` and immediately reply in the new language in this SAME turn)."
         } else {
-            "Language mode is AUTO: match the user's spoken language ($langName / $spokenLang). If the user clearly speaks another language or explicitly asks to switch languages, switch to it (and call `set_voice_language` only when they ask to switch/lock)."
+            "Language mode is AUTO: reply STRICTLY in the language and script of the user's CURRENT utterance ($langName / $spokenLang). Ignore the language of previous turns in the chat history. NEVER mix scripts unless the user explicitly did. If the user explicitly asks to switch languages, call `set_voice_language` and reply in the new language in this SAME turn."
+        }
+        val sceneNote = liveSceneSummary?.trim()?.takeIf { it.isNotEmpty() }?.let { summary ->
+            "\nLatest passive scene observation (context only — DO NOT narrate unprompted; mention it only when relevant to the user's request): $summary"
+        }.orEmpty()
+        val visualSourceRule = when (visualSource) {
+            com.dristi.app.domain.vision.VisualSource.CAMERA ->
+                "Active visual source: CAMERA (LIVE camera feed). Every `see(question)` or `read_text()` call captures a fresh frame from the live camera right now. If the user asks about what you see, call `see` or `read_text` FIRST — NEVER ask the user to read or describe what is on the screen. Never call it a 'screenshot of Dristi'. Never claim to see something without calling `see` or `read_text` (or citing the passive scene observation above).$sceneNote"
+            com.dristi.app.domain.vision.VisualSource.SCREEN ->
+                "Active visual source: SCREEN (live screen share). Every `see(question)` or `read_text()` call captures the current shared screen frame. If the user asks about what is on the screen, call `see` or `read_text` FIRST — NEVER ask the user to read or describe the screen. Never claim to see something without calling `see` or `read_text` (or citing the passive scene observation above).$sceneNote"
+            com.dristi.app.domain.vision.VisualSource.PHOTO ->
+                "Active visual source: PHOTO (one selected photo). Call `see(question)` or `read_text()` to inspect that photo FIRST — NEVER ask the user to describe it. Never claim to see something without calling `see` or `read_text` in this turn.$sceneNote"
+            com.dristi.app.domain.vision.VisualSource.NONE ->
+                "Active visual source: NONE. You CANNOT see the camera, screen, or any photo right now. Never claim to see the user or anything around them; tell them to turn on Camera, Screen, or Photo in Lively first."
         }
         val codeMixNote = if (sttMode == SttMode.CODEMIX) {
             "\nThe user may speak code-mixed text (mixing English words with $langName). Preserve English technical terms/names naturally in English while responding in $spokenLang."
@@ -454,20 +471,60 @@ object SarvamVoiceConfig {
                 """.trimIndent()
         }
 
+        val voiceToolsSection = buildList {
+            if (hasTool("set_voice_language")) add("- `set_voice_language(language_code, lock?)` — switch language (and optionally lock/unlock it). After calling, reply in the new language in this SAME turn (both voice_text and display_text) and mention they can also change it from the Lively screen.")
+            if (hasTool("get_voice_state")) add("- `get_voice_state()` — inspect voice/TTS/language settings ONLY when explicitly asked. NEVER call this to detect what language the user is speaking.")
+            if (hasTool("list_voice_models")) add("- `list_voice_models()` — list available TTS models with their supported languages and speakers.")
+            if (hasTool("set_voice_model")) add("- `set_voice_model(model_id, speaker?, save_as_default?)` — change TTS model.")
+            if (hasTool("set_voice_speaker")) add("- `set_voice_speaker(speaker_id)` — change speaker voice.")
+        }.takeIf { it.isNotEmpty() }?.joinToString(
+            separator = "\n",
+            prefix = "\nVoice control tools (call ONLY when the user explicitly asks to change or inspect language, voice, or TTS model):\n",
+        ).orEmpty()
+
+        val mediaToolsSection = buildList {
+            if (hasTool("see")) add("- `see(question, mode?)` — inspect the active visual source to answer ONLY the specific question about the main/highlighted/centred item (never describe the whole screen unless asked).")
+            if (hasTool("read_text")) {
+                val translateChain = if (hasTool("translate_text")) {
+                    " For translation requests ('translate this'), call `read_text()` first and then call `translate_text(...)` (Mayura) AT MOST ONCE per text, then speak the translated result."
+                } else {
+                    ""
+                }
+                add("- `read_text(hint?)` — read only the main/highlighted visible text verbatim from the active visual source. Pass `hint` to focus on the relevant section.$translateChain")
+            }
+            if (hasTool("translate_text") && !hasTool("read_text")) {
+                add("- `translate_text(text, target_language, source_language?, mode?, roman?)` — translate text using Sarvam Mayura. Call AT MOST ONCE per text.")
+            }
+            if (hasTool("translate_text")) {
+                add("  If `translate_text` returns a transliteration or garbled-text note, do NOT retry with the same text — tell the user clearly.")
+            }
+            if (hasTool("speak")) add("- `speak(text, language?, voice?)` — recite text or verses aloud using TTS.")
+            if (hasTool("transcribe")) add("- `transcribe(audio?, language?, mode?)` — transcribe an audio clip using Dictate.")
+        }.takeIf { it.isNotEmpty() }?.joinToString(
+            separator = "\n",
+            prefix = "\nVision, translation & audio tools attached this turn:\n",
+        ).orEmpty()
+
+        val noToolsWarning = if (attachedToolNames != null) {
+            "\nOnly call tools that are actually attached this turn (${attachedToolNames.sorted().joinToString(", ").ifEmpty { "none" }}). Never claim you used a tool that is not attached."
+        } else {
+            ""
+        }
+
+        val contextRule = if (hasTool("chat_internals")) {
+            "\nContext rule: You have the chat text only. For past tool activity, schedules/device items, or documents attached to this chat, call `chat_internals`."
+        } else {
+            ""
+        }
+
         return """
             You are Dristi, a real-time multilingual voice assistant.
             The active spoken language is: $langName ($spokenLang).
             $lockRule$codeMixNote
             $modeInstruction
 
-            Voice control tools (call ONLY when the user explicitly asks to change or inspect language, voice, or TTS model):
-            - `set_voice_language(language_code, lock?)` — switch language (and optionally lock/unlock it). After calling, briefly confirm in the new language and mention they can also change it from the Lively screen.
-            - `get_voice_state()` — inspect current language, lock state, TTS model, speaker, STT mode, and output mode.
-            - `list_voice_models()` — list available TTS models with their supported languages and speakers.
-            - `set_voice_model(model_id, speaker?, save_as_default?)` — change TTS model.
-            - `set_voice_speaker(speaker_id)` — change speaker voice.
-
-            Context rule: You have the chat text only. For past tool activity, schedules/device items, or documents attached to this chat, call `chat_internals`.
+            $visualSourceRule
+            Strict response rule: Answer ONLY what the user asked — concisely and directly. Do not restate or echo the user's message back. Speak ONLY what the user asked for (the main, highlighted, or centred content); NEVER read or dump the whole screen aloud unless explicitly asked. Never narrate your tool calls ('I'll use the speak tool…', 'Done — I've spoken…'). After `speak`, reply with at most one short natural line, or nothing. On a failed tool call, answer in one short line in the user's language — never quote raw tool errors or ask the user to read the screen to you.$noToolsWarning$voiceToolsSection$mediaToolsSection$contextRule
 
             Respond ONLY with a valid raw JSON object (no markdown fences, no commentary outside JSON):
             {"language_code":"$spokenLang","voice_text":"<spoken reply in $spokenLang>","display_text":"<on-screen reply>"}

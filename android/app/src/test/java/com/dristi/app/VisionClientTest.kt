@@ -37,12 +37,33 @@ class VisionClientTest {
 
         val userContent = messages[1].jsonObject["content"]!!.jsonArray
         assertEquals("text", userContent[0].jsonObject["type"]?.jsonPrimitive?.content)
-        assertEquals("What is on this screen?", userContent[0].jsonObject["text"]?.jsonPrimitive?.content)
+        val promptText = userContent[0].jsonObject["text"]?.jsonPrimitive?.content.orEmpty()
+        assertTrue(promptText.contains("What is on this screen?"))
         assertEquals("image_url", userContent[1].jsonObject["type"]?.jsonPrimitive?.content)
         assertEquals(
             "data:image/jpeg;base64,AAAA",
             userContent[1].jsonObject["image_url"]!!.jsonObject["url"]?.jsonPrimitive?.content,
         )
+    }
+
+    @Test
+    fun systemPrompt_enforcesTargetedAnswersAndOmitsStalePreviousAnswer() {
+        assertTrue(SarvamVisionClient.SYSTEM_PROMPT.contains("ONLY"))
+        assertTrue(SarvamVisionClient.SYSTEM_PROMPT.contains("Never describe the whole image"))
+        val raw = client.buildRequestJson(
+            imageDataUrl = "data:image/jpeg;base64,AAAA",
+            prompt = "Read the heading",
+            model = VisionModel.GEMMA4.modelId,
+            recentContext = listOf("User: Look at this flyer"),
+            lastVisionAnswer = "Event starts at 5 PM.",
+            mode = SarvamVisionClient.MODE_READ,
+        )
+        val root = json.parseToJsonElement(raw).jsonObject
+        val text = root["messages"]!!.jsonArray[1].jsonObject["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+        assertTrue(text.contains("Look at this flyer"))
+        org.junit.Assert.assertFalse("P2: Must not inject stale previous vision answer", text.contains("Previous visual answer"))
+        assertTrue(text.contains("read_text"))
+        assertTrue(text.contains("Read the heading"))
     }
 
     @Test

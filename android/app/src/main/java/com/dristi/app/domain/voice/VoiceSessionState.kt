@@ -39,6 +39,8 @@ data class VoiceSessionSnapshot(
     val activeToolName: String? = null,
     val assistantReasoning: String? = null,
     val toolCalls: List<ToolCallRecord> = emptyList(),
+    val isMicMuted: Boolean = false,
+    val isSpeakerMuted: Boolean = false,
 )
 
 /**

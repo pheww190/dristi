@@ -5,8 +5,13 @@ import com.dristi.app.core.error.AppResult
 import com.dristi.app.core.log.Log
 import com.dristi.app.domain.routing.DeviceDomain
 import com.dristi.app.domain.routing.IntentRouter
+import com.dristi.app.domain.routing.ModelSelection
 import com.dristi.app.domain.routing.RouteDecision
 import com.dristi.app.domain.routing.RouteIntent
+import com.dristi.app.domain.routing.TurnContext
+import com.dristi.app.domain.routing.TurnModality
+import com.dristi.app.domain.routing.TurnPlan
+import com.dristi.app.domain.vision.VisualSource
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -70,6 +75,99 @@ class PrismRouter(
                 Log.w(TAG, "Prism routing failed, falling back to full tool set: ${result.error}")
                 RouteDecision.FALLBACK
             }
+        }
+    }
+
+    override suspend fun plan(
+        context: TurnContext,
+        options: List<RouteIntent>,
+    ): TurnPlan {
+        // Deterministic pre-router for explicit language switch / auto requests (H4).
+        if (RouteIntent.LANGUAGE_SWITCH in options &&
+            com.dristi.app.domain.voice.LanguageSwitchDetector.detectExplicitSwitch(context.text) != null
+        ) {
+            return TurnPlan(
+                decision = RouteDecision(
+                    intent = RouteIntent.LANGUAGE_SWITCH,
+                    probability = 1.0,
+                    deviceDomain = DeviceDomain.ALL,
+                    usedFallback = false,
+                ),
+                extraToolNames = buildSet {
+                    if (context.visualSource != VisualSource.NONE) {
+                        addAll(com.dristi.app.domain.tools.ToolRegistry.VISION_TOOL_NAMES)
+                        add("translate_text")
+                    }
+                },
+                models = ModelSelection(
+                    visionModel = context.visionModel,
+                    ttsVoice = context.ttsSpeaker,
+                    translationProvider = if (context.modality == TurnModality.VOICE) PROVIDER_MAYURA else null,
+                ),
+            )
+        }
+        val stateText = buildContextualState(context)
+        val decision = route(stateText, options)
+        // P7: Plan-driven tool scoping owned by ToolRegistry + RouteIntent (no keyword lists).
+        val extras = buildSet {
+            if (context.visualSource != VisualSource.NONE) {
+                addAll(com.dristi.app.domain.tools.ToolRegistry.VISION_TOOL_NAMES)
+                add("translate_text")
+            }
+            if (decision.intent == RouteIntent.AUDIO) {
+                addAll(com.dristi.app.domain.tools.ToolRegistry.AUDIO_TOOL_NAMES)
+            }
+        }
+        val translationProvider = when {
+            decision.intent == RouteIntent.DOCUMENT -> PROVIDER_SARVAM_TRANSLATE
+            context.modality == TurnModality.VOICE -> PROVIDER_MAYURA
+            decision.intent == RouteIntent.TRANSLATE -> PROVIDER_MAYURA
+            else -> null
+        }
+        val visionModel = when {
+            !context.visionModel.isNullOrBlank() -> context.visionModel
+            context.visualSource == VisualSource.SCREEN -> "glm5.3-flash"
+            context.visualSource != VisualSource.NONE -> "gemma4"
+            else -> null
+        }
+        return TurnPlan(
+            decision = decision,
+            extraToolNames = extras,
+            models = ModelSelection(
+                visionModel = visionModel,
+                ttsVoice = context.ttsSpeaker,
+                translationProvider = translationProvider,
+            ),
+        )
+    }
+
+    internal fun buildContextualState(context: TurnContext): String {
+        val cleaned = context.text.trim()
+        if (
+            context.visualSource == VisualSource.NONE &&
+            context.lastVisionAnswer.isNullOrBlank() &&
+            context.recentTurns.isEmpty() &&
+            context.modality == TurnModality.TEXT
+        ) {
+            return cleaned
+        }
+        return buildString {
+            appendLine("Modality: ${context.modality.name}")
+            if (!context.activeLanguage.isNullOrBlank()) {
+                appendLine("Language: ${context.activeLanguage}")
+            }
+            if (context.visualSource != VisualSource.NONE) {
+                appendLine("Visual source active: ${context.visualSource.name}")
+            }
+            if (!context.lastVisionAnswer.isNullOrBlank()) {
+                appendLine("Last vision answer: ${context.lastVisionAnswer.trim().take(160)}")
+            }
+            if (context.recentTurns.isNotEmpty()) {
+                appendLine("Recent turns:")
+                context.recentTurns.takeLast(3).forEach { appendLine("- ${it.take(120)}") }
+            }
+            append("User: ")
+            append(cleaned)
         }
     }
 
@@ -202,6 +300,9 @@ class PrismRouter(
         RouteIntent.TRANSLATE -> "Translate text or a document between languages or scripts"
         RouteIntent.RESEARCH -> "Deep multi-step web research, analysis, or background report generation saved to notes"
         RouteIntent.CALL -> "Place an outbound phone call to the user or trigger a voice agent call"
+        RouteIntent.LANGUAGE_SWITCH -> "Explicit request to switch, lock, unlock, or auto-detect the assistant's spoken language (e.g. 'speak in Kannada', 'switch to Tamil', 'auto')"
+        RouteIntent.VISION -> "Inspect the active camera feed, screen share, or photo, read visible text, or ask about what is currently visible"
+        RouteIntent.AUDIO -> "Recite or read text aloud via TTS, or transcribe/dictate an audio clip via STT"
     }
 
     private fun domainDescription(domain: DeviceDomain): String = when (domain) {
@@ -220,6 +321,9 @@ class PrismRouter(
         const val MODEL_PRISM = "sarvam-prism"
         const val DEFAULT_MIN_PROBABILITY = 0.50
         const val DEFAULT_TIMEOUT_MS = 4_000L
+
+        const val PROVIDER_MAYURA = "mayura"
+        const val PROVIDER_SARVAM_TRANSLATE = "sarvam-translate"
 
         internal const val QUESTION_INTENT = "intent"
         internal const val QUESTION_DEVICE_DOMAIN = "device_domain"

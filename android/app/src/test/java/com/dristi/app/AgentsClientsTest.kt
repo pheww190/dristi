@@ -43,12 +43,24 @@ class AgentsClientsTest {
         try {
             val client = VoiceAgentsClient(baseUrl = baseUrl)
 
-            // Unconfigured must fail cleanly with BadRequest (no network call, no crash).
-            val unconfigured = client.placeCall(VoiceAgentsConfig(), "Reminder", "en-IN")
+            // Missing single Sarvam API key returns MissingKey cleanly.
+            val missingKey = client.placeCall("", VoiceAgentsConfig(agentPhoneNumber = "+911", userPhoneNumber = "+912"), "Reminder", "en-IN")
+            assertTrue(missingKey is AppResult.Failure && missingKey.error == AppError.MissingKey)
+
+            // Unconfigured phone numbers must fail cleanly with plain BadRequest (no network call, no crash).
+            val unconfigured = client.placeCall("va-secret", VoiceAgentsConfig(), "Reminder", "en-IN")
             assertTrue(unconfigured is AppResult.Failure && unconfigured.error is AppError.BadRequest)
+            val errMsg = ((unconfigured as AppResult.Failure).error as AppError.BadRequest).requestId.orEmpty()
+            assertTrue("Expected plain phone-number message, got: $errMsg", errMsg.contains("phone", ignoreCase = true))
+
+            // Minimal config (only phone numbers) counts as configured — no second API key or IDs required.
+            val minimalConfig = VoiceAgentsConfig(
+                agentPhoneNumber = "+919900000001",
+                userPhoneNumber = "+919900000002",
+            )
+            assertTrue(minimalConfig.isConfigured)
 
             val config = VoiceAgentsConfig(
-                apiKey = "va-secret",
                 orgId = "org1",
                 workspaceId = "ws1",
                 appId = "app1",
@@ -57,7 +69,7 @@ class AgentsClientsTest {
                 agentPhoneNumber = "+919900000001",
                 userPhoneNumber = "+919900000002",
             )
-            val result = client.placeCall(config, "Time for standup", "en-IN")
+            val result = client.placeCall("va-secret", config, "Time for standup", "en-IN")
             assertTrue(result is AppResult.Success)
             assertEquals("att-42", (result as AppResult.Success).value.attemptId)
             assertEquals("+919900000002", result.value.toNumber)

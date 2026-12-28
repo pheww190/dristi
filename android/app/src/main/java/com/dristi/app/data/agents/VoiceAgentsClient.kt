@@ -42,42 +42,52 @@ class VoiceAgentsClient(
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun placeCall(
+        apiKey: String,
         config: VoiceAgentsConfig,
         message: String,
         language: String,
         toNumberOverride: String?,
     ): AppResult<CallAttemptResult> {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isEmpty()) {
+            return AppResult.Failure(AppError.MissingKey)
+        }
         val targetPhone = toNumberOverride?.trim()?.takeIf { it.isNotEmpty() }
             ?: config.userPhoneNumber.trim()
         val effectiveConfig = config.copy(userPhoneNumber = targetPhone)
         if (!effectiveConfig.isConfigured) {
             return AppResult.Failure(
                 AppError.BadRequest(
-                    "Voice Agents is not configured — add API key, org, workspace, app, connection, and phone numbers in Settings.",
+                    "Phone numbers are not configured — add agent phone and your phone in Settings.",
                 ),
             )
         }
 
         val normalizedBase = baseUrl.trimEnd('/')
-        val encodedOrg = URLEncoder.encode(effectiveConfig.orgId.trim(), "UTF-8")
-        val encodedWs = URLEncoder.encode(effectiveConfig.workspaceId.trim(), "UTF-8")
-        val url = "$normalizedBase/api/outbounds/v1/orgs/$encodedOrg/workspaces/$encodedWs/outbounds"
+        val org = effectiveConfig.orgId.trim()
+        val ws = effectiveConfig.workspaceId.trim()
+        val url = if (org.isNotEmpty() && ws.isNotEmpty()) {
+            val encodedOrg = URLEncoder.encode(org, "UTF-8")
+            val encodedWs = URLEncoder.encode(ws, "UTF-8")
+            "$normalizedBase/api/outbounds/v1/orgs/$encodedOrg/workspaces/$encodedWs/outbounds"
+        } else {
+            "$normalizedBase/api/outbounds/v1/outbounds"
+        }
 
         val payload = buildJsonObject {
             put(
                 "app_config",
                 buildJsonObject {
-                    put("app_id", effectiveConfig.appId.trim())
-                    val verInt = effectiveConfig.appVersion.trim().toIntOrNull()
-                    if (verInt != null) {
-                        put("app_version", verInt)
-                    } else {
-                        put("app_version", 1)
+                    if (effectiveConfig.appId.isNotBlank()) {
+                        put("app_id", effectiveConfig.appId.trim())
                     }
+                    put("app_version", effectiveConfig.appVersion.trim().toIntOrNull() ?: 1)
                     put(
                         "connection_config",
                         buildJsonObject {
-                            put("connection_id", effectiveConfig.connectionId.trim())
+                            if (effectiveConfig.connectionId.isNotBlank()) {
+                                put("connection_id", effectiveConfig.connectionId.trim())
+                            }
                             put("agent_phone_number", effectiveConfig.agentPhoneNumber.trim())
                         },
                     )
@@ -93,7 +103,7 @@ class VoiceAgentsClient(
 
         return try {
             val response = httpClient.post(url) {
-                header(AUTH_HEADER, effectiveConfig.apiKey.trim())
+                header(AUTH_HEADER, cleanKey)
                 contentType(ContentType.Application.Json)
                 setBody(payload)
             }

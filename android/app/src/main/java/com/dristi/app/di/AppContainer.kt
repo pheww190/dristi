@@ -27,12 +27,19 @@ import com.dristi.app.data.voice.VoiceOutputMode
 import com.dristi.app.data.voice.VoicePreviewDatabase
 import com.dristi.app.domain.chat.ChatService
 import com.dristi.app.domain.routing.IntentRouter
+import com.dristi.app.domain.routing.TurnContext
+import com.dristi.app.domain.routing.TurnModality
+import com.dristi.app.domain.routing.TurnPlan
 import com.dristi.app.domain.tools.ConfirmationCoordinator
 import com.dristi.app.domain.tools.ToolOrigin
 import com.dristi.app.domain.tools.ToolRegistry
+import com.dristi.app.domain.vision.VisionContextHolder
 import com.dristi.app.domain.voice.VoiceController
 import com.dristi.app.domain.voice.VoiceSessionManager
 import com.dristi.app.domain.voice.VoiceSettingsResolver
+import com.dristi.app.data.chat.ChatMessage
+import com.dristi.app.data.chat.Role
+import com.dristi.app.data.vision.VisionModel
 import com.dristi.app.platform.audio.AudioPlayer
 import com.dristi.app.platform.audio.AudioRecorder
 import com.dristi.app.platform.audio.LocalVoicePreviewPlayer
@@ -209,6 +216,13 @@ class AppContainer(context: Context) {
         override fun setSpeaker(speakerId: String) = voiceSessionManager.setSpeaker(speakerId)
     }
 
+    val visionContextHolder: VisionContextHolder by lazy {
+        VisionContextHolder()
+    }
+
+    @Volatile
+    private var latestTurnPlan: TurnPlan? = null
+
     val toolRegistry: ToolRegistry by lazy {
         ToolRegistry(
             tools = listOf(
@@ -273,6 +287,7 @@ class AppContainer(context: Context) {
                 com.dristi.app.platform.tools.CallMeTool(
                     callAgentClient = voiceAgentsClient,
                     configProvider = { settingsRepository.voiceAgentsConfig.first() },
+                    apiKeyProvider = { settingsRepository.apiKey.first() },
                     defaultLanguageProvider = { settingsRepository.languageCode.first() },
                 ),
                 com.dristi.app.platform.tools.DeepResearchTool(
@@ -316,6 +331,42 @@ class AppContainer(context: Context) {
                 ListVoiceModelsTool(),
                 SetVoiceModelTool(voiceToolStore, voiceControllerProxy),
                 SetVoiceSpeakerTool(voiceToolStore, voiceControllerProxy),
+                // Vision & audio tools (available across chat, Lively, and scheduled tasks)
+                com.dristi.app.platform.tools.SeeTool(
+                    visionClient = sarvamVisionClient,
+                    visionContext = visionContextHolder,
+                    apiKeyProvider = { settingsRepository.apiKey.first() },
+                    modelOverrideProvider = { _ ->
+                        latestTurnPlan?.models?.visionModel?.let { id ->
+                            VisionModel.entries.firstOrNull { it.modelId == id }
+                        }
+                    },
+                ),
+                com.dristi.app.platform.tools.ReadTextTool(
+                    visionClient = sarvamVisionClient,
+                    visionContext = visionContextHolder,
+                    apiKeyProvider = { settingsRepository.apiKey.first() },
+                    modelOverrideProvider = { _ ->
+                        latestTurnPlan?.models?.visionModel?.let { id ->
+                            VisionModel.entries.firstOrNull { it.modelId == id }
+                        }
+                    },
+                ),
+                com.dristi.app.platform.tools.SpeakTool(
+                    ttsSynthesizer = ttsClient,
+                    audioPlayer = audioPlayer,
+                    apiKeyProvider = { settingsRepository.apiKey.first() },
+                    voiceSettingsProvider = { settingsRepository.voiceSettings.first() },
+                    onTtsCharsUsed = { chars -> usageStatsStore.recordTtsCharacters(chars) },
+                    playbackController = speakPlaybackController,
+                    playbackScope = speakPlaybackScope,
+                ),
+                com.dristi.app.platform.tools.TranscribeTool(
+                    dictationEngine = sarvamDictateClient,
+                    apiKeyProvider = { settingsRepository.apiKey.first() },
+                    defaultLanguageProvider = { settingsRepository.languageCode.first() },
+                    allowedBaseDir = appContext.filesDir,
+                ),
             ),
             permissionGate = toolPermissionStore,
         )
@@ -363,19 +414,59 @@ class AppContainer(context: Context) {
         SarvamDictateClient(okHttpClient = voiceOkHttpClient)
     }
 
+    private suspend fun buildTurnContext(
+        history: List<ChatMessage>,
+        modality: TurnModality,
+    ): TurnContext {
+        val latestUserText = history.lastOrNull { it.role == Role.USER }?.text.orEmpty()
+        val recentLines = history.takeLast(6).map { msg ->
+            val roleLabel = if (msg.role == Role.USER) "User" else "Assistant"
+            "$roleLabel: ${msg.text}"
+        }
+        val voice = runCatching { settingsRepository.voiceSettings.first() }.getOrNull()
+        val activeLang = voice?.languageCode ?: runCatching { settingsRepository.languageCode.first() }.getOrNull()
+        val effectiveVisualSource = if (modality == TurnModality.TEXT) {
+            com.dristi.app.domain.vision.VisualSource.NONE
+        } else {
+            visionContextHolder.source.value
+        }
+        return TurnContext(
+            text = latestUserText,
+            modality = modality,
+            visualSource = effectiveVisualSource,
+            lastVisionAnswer = if (effectiveVisualSource != com.dristi.app.domain.vision.VisualSource.NONE) {
+                visionContextHolder.lastVisionEntry?.answer
+            } else {
+                null
+            },
+            recentTurns = recentLines,
+            availableTools = toolRegistry.all().map { it.name }.toSet(),
+            activeLanguage = activeLang,
+            visionModel = visionContextHolder.model.value.modelId,
+            ttsSpeaker = voice?.ttsSpeaker,
+        )
+    }
+
     private fun buildInteractiveChatService(
         settingsProvider: suspend () -> ApiSettings,
+        modality: TurnModality,
         systemPrompt: String? = null,
         systemPromptProvider: (() -> String?)? = null,
-        alwaysIncludeVoiceTools: Boolean = false,
+        requestSystemPromptProvider: (suspend (history: List<ChatMessage>, attachedToolNames: Set<String>) -> String?)? = null,
+        alwaysIncludeVoiceTools: Boolean = true,
     ): ChatService = OpenAiChatService(
         settingsProvider = settingsProvider,
         toolSchemasProvider = { toolRegistry.schemas() },
-        toolSchemasForMessageProvider = { userText ->
-            val decision = intentRouter.route(userText)
-            toolRegistry.schemasForDecision(
-                decision = decision,
+        toolSchemasForHistoryProvider = { history ->
+            val context = buildTurnContext(history, modality)
+            visionContextHolder.setRecentTurns(context.recentTurns)
+            val plan = intentRouter.plan(context)
+            latestTurnPlan = plan
+            toolRegistry.schemasForPlan(
+                plan = plan,
                 alwaysIncludeVoiceTools = alwaysIncludeVoiceTools,
+                visualSourceAvailable = context.modality != TurnModality.TEXT &&
+                    context.visualSource != com.dristi.app.domain.vision.VisualSource.NONE,
             )
         },
         toolExecutor = { name, args ->
@@ -384,13 +475,23 @@ class AppContainer(context: Context) {
         includeTools = true,
         systemPrompt = systemPrompt,
         systemPromptProvider = systemPromptProvider,
+        requestSystemPromptProvider = requestSystemPromptProvider,
+        onTurnDiagnostics = { attachedTools, executedCalls ->
+            val plan = latestTurnPlan
+            val voiceState = voiceSessionManager.voiceState()
+            com.dristi.app.core.log.Log.i(
+                "TurnDebug",
+                "modality=$modality source=${visionContextHolder.source.value} lang=${voiceState.language} intent=${plan?.decision?.intent} prob=${plan?.decision?.probability} tools=${attachedTools.sorted()} calls=$executedCalls",
+            )
+        },
     )
 
     val chatService: ChatService by lazy {
         buildInteractiveChatService(
             settingsProvider = { settingsRepository.apiSettings.first() },
+            modality = TurnModality.TEXT,
             systemPrompt = TASK_DISTINCTION_SYSTEM_PROMPT,
-            alwaysIncludeVoiceTools = false,
+            alwaysIncludeVoiceTools = true,
         )
     }
 
@@ -402,11 +503,13 @@ class AppContainer(context: Context) {
         OpenAiChatService(
             settingsProvider = { settingsRepository.apiSettings.first() },
             toolSchemasProvider = { toolRegistry.schemas() },
-            toolSchemasForMessageProvider = { userText ->
-                val decision = intentRouter.route(userText)
-                toolRegistry.schemasForDecision(
-                    decision = decision,
-                    alwaysIncludeVoiceTools = false,
+            toolSchemasForHistoryProvider = { history ->
+                val context = buildTurnContext(history, TurnModality.SCHEDULED)
+                val plan = intentRouter.plan(context)
+                toolRegistry.schemasForPlan(
+                    plan = plan,
+                    alwaysIncludeVoiceTools = true,
+                    visualSourceAvailable = context.visualSource != com.dristi.app.domain.vision.VisualSource.NONE,
                 )
             },
             toolExecutor = { name, args ->
@@ -449,6 +552,18 @@ class AppContainer(context: Context) {
         AudioPlayer(appContext)
     }
 
+    val speakPlaybackScope: kotlinx.coroutines.CoroutineScope by lazy {
+        kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+        )
+    }
+
+    val speakPlaybackController: com.dristi.app.domain.voice.SpeakPlaybackController by lazy {
+        com.dristi.app.domain.voice.SpeakPlaybackController(
+            onStopAudio = { audioPlayer.stopImmediately() },
+        )
+    }
+
     val voicePreviewDatabase: VoicePreviewDatabase by lazy {
         VoicePreviewDatabase.create(appContext)
     }
@@ -472,6 +587,7 @@ class AppContainer(context: Context) {
     private var dynamicVoiceSystemPrompt: String = SarvamVoiceConfig.buildVoiceSystemPrompt(
         outputMode = VoiceOutputMode.NATIVE,
         detectedLanguageCode = SettingsRepository.DEFAULT_LANGUAGE,
+        visualSource = visionContextHolder.source.value,
     )
 
     val voiceChatService: ChatService by lazy {
@@ -485,7 +601,26 @@ class AppContainer(context: Context) {
                     model = voice.voiceModel.ifBlank { SarvamVoiceConfig.VOICE_LLM_MODEL },
                 )
             },
+            modality = TurnModality.VOICE,
             systemPromptProvider = { dynamicVoiceSystemPrompt },
+            requestSystemPromptProvider = { _, attachedToolNames ->
+                val snap = voiceSessionManager.state.value
+                val voiceSettings = runCatching { settingsRepository.voiceSettings.first() }.getOrNull()
+                val effectiveLang = if (snap.languageLocked || voiceSettings?.languageLocked == true) {
+                    snap.effectiveLanguageCode
+                } else {
+                    snap.detectedLanguageCode ?: snap.effectiveLanguageCode
+                }
+                SarvamVoiceConfig.buildVoiceSystemPrompt(
+                    outputMode = snap.outputMode,
+                    detectedLanguageCode = effectiveLang,
+                    sttMode = snap.sttMode,
+                    languageLocked = snap.languageLocked,
+                    visualSource = visionContextHolder.source.value,
+                    attachedToolNames = attachedToolNames,
+                    liveSceneSummary = visionContextHolder.liveSceneSummary.value,
+                )
+            },
             alwaysIncludeVoiceTools = true,
         )
     }
@@ -514,20 +649,42 @@ class AppContainer(context: Context) {
                     voiceId = voiceId,
                 )
             },
+            visualSourceProvider = { visionContextHolder.source.value },
+            liveSceneProvider = { visionContextHolder.liveSceneSummary.value },
         )
     }
 
     companion object {
         const val TASK_DISTINCTION_SYSTEM_PROMPT =
-            "You are Dristi, a helpful Android assistant. Distinguish clearly between " +
-                "Offline Android system tasks (require NO internet/LLM: alarms, timers, " +
-                "reminders, notes, calendar, DND, volume, flashlight, ringer, display, " +
-                "contacts, call log, SMS, notifications, settings) and Online AI tasks " +
-                "(require internet/LLM reasoning). Always manage alarms and timers directly " +
-                "in Android's default Clock app via set_alarm, show_alarms, dismiss_alarm, " +
-                "snooze_alarm, get_next_alarm, set_timer, show_timers, and dismiss_timer—" +
-                "never treat alarms or timers as app-owned tasks. When scheduling future " +
-                "offline device actions, use create_offline_task; reserve create_scheduled_task " +
-                "strictly for tasks that require internet or LLM reasoning."
+            "You are Dristi, a helpful Android assistant.\n" +
+                "Language rule: Reply STRICTLY in the language and script of the user's LATEST message " +
+                "(ignore the language of earlier turns in the chat history). Never answer in a different " +
+                "language because of a voice or TTS setting — voice language lock applies ONLY to spoken " +
+                "TTS audio, never to text chat. Never call `get_voice_state` to detect what language the " +
+                "user is speaking.\n" +
+                "Conciseness & accuracy rule: Answer ONLY what the user asked — concisely and directly. " +
+                "Do not restate or echo the user's message back. Tool results (such as `read_text`) may " +
+                "include extra surrounding text; extract only the requested part and never dump or describe " +
+                "the whole screen unless asked. Never claim 'I can see you' or describe visual content " +
+                "without calling `see` or `read_text` in this turn.\n" +
+                "Speech & tool-narration rule: Speak only what the user asked for. Never read the whole " +
+                "text unless explicitly asked. Never print the full text before calling `speak` unless asked. " +
+                "Never narrate your tool calls ('I'll use the speak tool…', 'Done — I've spoken…'). After " +
+                "`speak`, reply with at most one short natural line, or nothing. On a failed tool call, " +
+                "answer in one short line in the user's language — never quote raw tool errors. " +
+                "`see` and `read_text` are ONLY for live camera/screen/photo in Lively — never call them in " +
+                "plain text chat.\n" +
+                "Translation rule: Call `translate_text` AT MOST ONCE per text. If the tool result " +
+                "includes a transliteration or garbled-text note, do NOT retry with the same text — " +
+                "tell the user clearly.\n" +
+                "Task rule: Distinguish clearly between Offline Android system tasks (require NO " +
+                "internet/LLM: alarms, timers, reminders, notes, calendar, DND, volume, flashlight, " +
+                "ringer, display, contacts, call log, SMS, notifications, settings) and Online AI tasks " +
+                "(require internet/LLM reasoning). Always manage alarms and timers directly in Android's " +
+                "default Clock app via set_alarm, show_alarms, dismiss_alarm, snooze_alarm, " +
+                "get_next_alarm, set_timer, show_timers, and dismiss_timer — never treat alarms or " +
+                "timers as app-owned tasks. When scheduling future offline device actions, use " +
+                "create_offline_task; reserve create_scheduled_task strictly for tasks that require " +
+                "internet or LLM reasoning."
     }
 }
