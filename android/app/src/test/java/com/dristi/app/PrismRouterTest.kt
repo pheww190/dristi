@@ -174,7 +174,11 @@ class PrismRouterTest {
             RouteDecision(RouteIntent.CHAT, 0.97),
             alwaysIncludeVoiceTools = false,
         )
-        assertTrue(chatSchemas.isEmpty())
+        val chatNames = chatSchemas.map {
+            it["function"]!!.jsonObject["name"]!!.jsonPrimitive.content
+        }.toSet()
+        // D1: CHAT intent keeps the small always-on core tool set (get_device_time / chat_internals).
+        assertEquals(setOf("get_device_time"), chatNames)
 
         val livelyChatSchemas = registry.schemasForDecision(
             RouteDecision(RouteIntent.CHAT, 0.97),
@@ -183,10 +187,40 @@ class PrismRouterTest {
         val livelyNames = livelyChatSchemas.map {
             it["function"]!!.jsonObject["name"]!!.jsonPrimitive.content
         }.toSet()
-        assertEquals(setOf("set_voice_language", "get_voice_state"), livelyNames)
+        assertEquals(setOf("get_device_time", "set_voice_language", "get_voice_state"), livelyNames)
 
         val fallbackSchemas = registry.schemasForDecision(RouteDecision.FALLBACK)
         assertEquals(5, fallbackSchemas.size)
+    }
+
+    @Test
+    fun `plan enriches CHAT with vision, audio, and model hints from TurnContext`() = runTest {
+        val router = PrismRouter(apiKeyProvider = { "test-key" }, baseUrl = baseUrl)
+
+        val visionPlan = router.plan(
+            com.dristi.app.domain.routing.TurnContext(
+                text = "what is photosynthesis",
+                modality = com.dristi.app.domain.routing.TurnModality.VOICE,
+                visualSource = com.dristi.app.domain.vision.VisualSource.SCREEN,
+                lastVisionAnswer = "A slide showing plant cells.",
+                recentTurns = listOf("User: Look at my screen"),
+                ttsSpeaker = "shubh",
+            ),
+        )
+        assertTrue(visionPlan.extraToolNames.containsAll(setOf("see", "read_text", "translate_text")))
+        assertEquals("glm5.3-flash", visionPlan.models.visionModel)
+        assertEquals(PrismRouter.PROVIDER_MAYURA, visionPlan.models.translationProvider)
+        assertEquals("shubh", visionPlan.models.ttsVoice)
+
+        val speakPlan = router.plan(
+            com.dristi.app.domain.routing.TurnContext(text = "recite this verse"),
+        )
+        assertTrue("speak" in speakPlan.extraToolNames)
+
+        val transcribePlan = router.plan(
+            com.dristi.app.domain.routing.TurnContext(text = "transcribe this audio"),
+        )
+        assertTrue("transcribe" in transcribePlan.extraToolNames)
     }
 
     private fun fakeTool(toolName: String): Tool = object : Tool {

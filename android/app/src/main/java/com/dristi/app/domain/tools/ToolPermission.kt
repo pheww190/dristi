@@ -68,6 +68,9 @@ object ToolPermissions {
     const val DOCUMENTS_READ = "documents.read"
 
     const val VOICE_CONTROL = "voice.control"
+    const val VOICE_SPEAK = "voice.speak"
+    const val VOICE_TRANSCRIBE = "voice.transcribe"
+    const val VISION_SEE = "vision.see"
 
     // Phase F: Online Sarvam Services (all opt-in / default OFF)
     const val TRANSLATE_TEXT = "translate.text"
@@ -258,12 +261,33 @@ object ToolPermissions {
             descriptionRes = R.string.perm_tool_documents_read_desc,
             defaultOn = false,
         ),
-        // Voice
+        // Voice & Vision
         ToolPermission(
             id = VOICE_CONTROL,
             category = PermissionCategory.VOICE,
             titleRes = R.string.perm_tool_voice_control_title,
             descriptionRes = R.string.perm_tool_voice_control_desc,
+            defaultOn = false,
+        ),
+        ToolPermission(
+            id = VOICE_SPEAK,
+            category = PermissionCategory.VOICE,
+            titleRes = R.string.perm_tool_voice_speak_title,
+            descriptionRes = R.string.perm_tool_voice_speak_desc,
+            defaultOn = false,
+        ),
+        ToolPermission(
+            id = VOICE_TRANSCRIBE,
+            category = PermissionCategory.VOICE,
+            titleRes = R.string.perm_tool_voice_transcribe_title,
+            descriptionRes = R.string.perm_tool_voice_transcribe_desc,
+            defaultOn = false,
+        ),
+        ToolPermission(
+            id = VISION_SEE,
+            category = PermissionCategory.VOICE,
+            titleRes = R.string.perm_tool_vision_see_title,
+            descriptionRes = R.string.perm_tool_vision_see_desc,
             defaultOn = false,
         ),
         // Phase F: Services (online-only, all default OFF)

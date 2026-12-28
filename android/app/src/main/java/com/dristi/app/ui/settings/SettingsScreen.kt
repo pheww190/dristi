@@ -871,14 +871,13 @@ fun SettingsScreen(
     }
 
     if (showVoiceAgentsDialog) {
-        var vaApiKey by remember(uiState.voiceAgentsConfig) { mutableStateOf(uiState.voiceAgentsConfig.apiKey) }
+        var vaAgentPhone by remember(uiState.voiceAgentsConfig) { mutableStateOf(uiState.voiceAgentsConfig.agentPhoneNumber) }
+        var vaUserPhone by remember(uiState.voiceAgentsConfig) { mutableStateOf(uiState.voiceAgentsConfig.userPhoneNumber) }
         var vaOrgId by remember(uiState.voiceAgentsConfig) { mutableStateOf(uiState.voiceAgentsConfig.orgId) }
         var vaWorkspaceId by remember(uiState.voiceAgentsConfig) { mutableStateOf(uiState.voiceAgentsConfig.workspaceId) }
         var vaAppId by remember(uiState.voiceAgentsConfig) { mutableStateOf(uiState.voiceAgentsConfig.appId) }
         var vaAppVersion by remember(uiState.voiceAgentsConfig) { mutableStateOf(uiState.voiceAgentsConfig.appVersion) }
         var vaConnectionId by remember(uiState.voiceAgentsConfig) { mutableStateOf(uiState.voiceAgentsConfig.connectionId) }
-        var vaAgentPhone by remember(uiState.voiceAgentsConfig) { mutableStateOf(uiState.voiceAgentsConfig.agentPhoneNumber) }
-        var vaUserPhone by remember(uiState.voiceAgentsConfig) { mutableStateOf(uiState.voiceAgentsConfig.userPhoneNumber) }
         AlertDialog(
             onDismissRequest = { showVoiceAgentsDialog = false },
             title = { Text(stringResource(R.string.settings_voice_agents_title)) },
@@ -892,14 +891,13 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedTextField(value = vaApiKey, onValueChange = { vaApiKey = it }, label = { Text("X-API-Key") }, singleLine = true)
-                    OutlinedTextField(value = vaOrgId, onValueChange = { vaOrgId = it }, label = { Text("Org ID") }, singleLine = true)
-                    OutlinedTextField(value = vaWorkspaceId, onValueChange = { vaWorkspaceId = it }, label = { Text("Workspace ID") }, singleLine = true)
-                    OutlinedTextField(value = vaAppId, onValueChange = { vaAppId = it }, label = { Text("App ID") }, singleLine = true)
-                    OutlinedTextField(value = vaAppVersion, onValueChange = { vaAppVersion = it }, label = { Text("App version") }, singleLine = true)
-                    OutlinedTextField(value = vaConnectionId, onValueChange = { vaConnectionId = it }, label = { Text("Connection ID") }, singleLine = true)
                     OutlinedTextField(value = vaAgentPhone, onValueChange = { vaAgentPhone = it }, label = { Text("Agent phone (+91...)") }, singleLine = true)
                     OutlinedTextField(value = vaUserPhone, onValueChange = { vaUserPhone = it }, label = { Text("Your phone (+91...)") }, singleLine = true)
+                    OutlinedTextField(value = vaOrgId, onValueChange = { vaOrgId = it }, label = { Text("Org ID (optional)") }, singleLine = true)
+                    OutlinedTextField(value = vaWorkspaceId, onValueChange = { vaWorkspaceId = it }, label = { Text("Workspace ID (optional)") }, singleLine = true)
+                    OutlinedTextField(value = vaAppId, onValueChange = { vaAppId = it }, label = { Text("App ID (optional)") }, singleLine = true)
+                    OutlinedTextField(value = vaAppVersion, onValueChange = { vaAppVersion = it }, label = { Text("App version (optional)") }, singleLine = true)
+                    OutlinedTextField(value = vaConnectionId, onValueChange = { vaConnectionId = it }, label = { Text("Connection ID (optional)") }, singleLine = true)
                 }
             },
             confirmButton = {
@@ -907,7 +905,6 @@ fun SettingsScreen(
                     onClick = {
                         onSaveVoiceAgentsConfig(
                             com.dristi.app.data.settings.VoiceAgentsConfig(
-                                apiKey = vaApiKey.trim(),
                                 orgId = vaOrgId.trim(),
                                 workspaceId = vaWorkspaceId.trim(),
                                 appId = vaAppId.trim(),

@@ -1,5 +1,7 @@
 package com.dristi.app.domain.routing
 
+import com.dristi.app.domain.vision.VisualSource
+
 /**
  * High-level user intent categories picked by [IntentRouter] (Sarvam Prism).
  */
@@ -11,6 +13,7 @@ enum class RouteIntent {
     TRANSLATE,
     RESEARCH,
     CALL,
+    LANGUAGE_SWITCH,
 }
 
 /**
@@ -26,6 +29,47 @@ enum class DeviceDomain {
     COMMS,
     ALL,
 }
+
+enum class TurnModality {
+    TEXT,
+    VOICE,
+    SCHEDULED,
+}
+
+/**
+ * Runtime context supplied to [IntentRouter.plan] on every turn so routing is aware of
+ * modality, active visual state, recent dialogue, last vision answer, language, and models.
+ */
+data class TurnContext(
+    val text: String,
+    val modality: TurnModality = TurnModality.TEXT,
+    val visualSource: VisualSource = VisualSource.NONE,
+    val lastVisionAnswer: String? = null,
+    val recentTurns: List<String> = emptyList(),
+    val availableTools: Set<String> = emptySet(),
+    val activeLanguage: String? = null,
+    val visionModel: String? = null,
+    val ttsSpeaker: String? = null,
+)
+
+/**
+ * Provider/model hints selected by the router for this turn.
+ */
+data class ModelSelection(
+    val visionModel: String? = null,
+    val ttsVoice: String? = null,
+    val translationProvider: String? = null,
+)
+
+/**
+ * Unified routing plan returning intent decision, optional extra tool names to guarantee
+ * availability, and model/provider hints.
+ */
+data class TurnPlan(
+    val decision: RouteDecision,
+    val extraToolNames: Set<String> = emptySet(),
+    val models: ModelSelection = ModelSelection(),
+)
 
 data class RouteDecision(
     val intent: RouteIntent,
@@ -48,4 +92,18 @@ interface IntentRouter {
         text: String,
         options: List<RouteIntent> = RouteIntent.entries,
     ): RouteDecision
+
+    suspend fun plan(
+        context: TurnContext,
+        options: List<RouteIntent> = RouteIntent.entries,
+    ): TurnPlan {
+        val decision = route(context.text, options)
+        return TurnPlan(
+            decision = decision,
+            models = ModelSelection(
+                visionModel = context.visionModel,
+                ttsVoice = context.ttsSpeaker,
+            ),
+        )
+    }
 }

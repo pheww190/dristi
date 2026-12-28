@@ -246,7 +246,7 @@ fun LivelySettingsScreen(
                 )
             }
 
-            // 2. Speaker picker + offline preview + custom persona ID
+            // 2. Speaker picker + offline preview
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier

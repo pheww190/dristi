@@ -173,7 +173,6 @@
     <string name="lively_voice_type">Voice type</string>
     <string name="lively_voice_type_value">Default</string>
     <string name="lively_offline_preview_badge">Cached locally after 1st play</string>
-    <string name="lively_custom_speaker_row">Enter custom persona ID…</string>
     <string name="lively_cd_play_preview">Play local voice preview</string>
     <string name="lively_cd_stop_preview">Stop preview</string>
     <string name="lively_footer_note">The first time you preview a voice, Dristi fetches a short sample from Sarvam and saves it permanently in the local Room database. Every future play runs offline with zero API calls.</string>
@@ -349,8 +348,6 @@
     <string name="settings_voice_temperature_label">Expressiveness (temperature)</string>
     <string name="settings_voice_preview">Preview voice</string>
     <string name="settings_voice_previewing">Generating preview…</string>
-    <string name="settings_voice_custom_speaker_label">Custom persona ID (optional)</string>
-    <string name="settings_voice_custom_speaker_helper">Any valid bulbul:v4-flash speaker ID, e.g. shubh_enhi_ads</string>
     <string name="settings_voice_reset_tuning">Reset defaults</string>
     <string name="voice_chip_auto">auto</string>
     <string name="voice_chip_native">Native</string>
@@ -534,9 +531,16 @@
     <string name="perm_category_voice">Voice</string>
     <string name="perm_tool_voice_control_title">Voice &amp; language control</string>
     <string name="perm_tool_voice_control_desc">Let Dristi inspect or change spoken language, voice model, and speaker</string>
+    <string name="perm_tool_voice_speak_title">Speak aloud (TTS)</string>
+    <string name="perm_tool_voice_speak_desc">Let Dristi recite text or verses aloud using Sarvam Bulbul TTS</string>
+    <string name="perm_tool_voice_transcribe_title">Transcribe audio (STT)</string>
+    <string name="perm_tool_voice_transcribe_desc">Let Dristi transcribe audio clips using Sarvam Dictate</string>
+    <string name="perm_tool_vision_see_title">See camera &amp; screen</string>
+    <string name="perm_tool_vision_see_desc">Let Dristi inspect the active camera, screen share, or photo frame to answer questions or read text</string>
 
     <string name="cd_lively_language_chip">Voice language</string>
     <string name="lively_lang_chip_auto">Auto · %1$s</string>
+    <string name="lively_lang_chip_auto_detected">Auto · Detected %1$s</string>
     <string name="lively_lang_chip_locked">%1$s</string>
     <string name="lively_lang_sheet_title">Voice language</string>
     <string name="lively_lang_auto_detect">Auto-detect</string>

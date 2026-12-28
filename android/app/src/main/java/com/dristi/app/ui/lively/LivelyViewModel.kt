@@ -16,11 +16,15 @@ import com.dristi.app.data.chat.ChatRepository
 import com.dristi.app.data.chat.MessageStatus
 import com.dristi.app.data.chat.Role
 import com.dristi.app.data.chat.ToolCallRecord
+import com.dristi.app.data.chat.ToolCallStatus
 import com.dristi.app.data.settings.SettingsRepository
 import com.dristi.app.data.vision.SarvamVisionClient
 import com.dristi.app.data.vision.VisionModel
 import com.dristi.app.data.voice.SarvamVoiceConfig
 import com.dristi.app.domain.lively.LivelyAiMode
+import com.dristi.app.domain.vision.CapturedVisualFrame
+import com.dristi.app.domain.vision.VisionContextHolder
+import com.dristi.app.domain.vision.VisualSource
 import com.dristi.app.domain.voice.VoiceSessionManager
 import com.dristi.app.domain.voice.VoiceSessionSnapshot
 import com.dristi.app.domain.voice.VoiceSessionState
@@ -114,6 +118,7 @@ class LivelyViewModel(
     private val localPreviewPlayer: LocalVoicePreviewPlayer? = null,
     private val visionClient: SarvamVisionClient? = null,
     private val screenCaptureManager: ScreenCaptureManager = ScreenCaptureManager(appContext),
+    private val visionContextHolder: VisionContextHolder = VisionContextHolder(),
     initialConversationId: String? = null,
 ) : ViewModel() {
 
@@ -134,6 +139,27 @@ class LivelyViewModel(
     private var explicitModeOverride: Boolean = initialScreenActive
 
     init {
+        visionContextHolder.registerFrameProvider {
+            val state = _uiState.value
+            val frame = captureCurrentFrame(state.mediaMode) ?: return@registerFrameProvider null
+            _uiState.update {
+                it.copy(
+                    lastCapturedThumbnail = frame.thumbnail,
+                    latestScreenPreview = if (state.mediaMode == LivelyMediaMode.SCREEN) frame.thumbnail else it.latestScreenPreview,
+                )
+            }
+            CapturedVisualFrame(
+                source = state.mediaMode.toVisualSource(),
+                dataUrl = frame.dataUrl,
+                model = state.visionModel,
+            )
+        }
+        viewModelScope.launch {
+            _uiState.collectLatest { state ->
+                visionContextHolder.updateSource(state.mediaMode.toVisualSource())
+                visionContextHolder.updateModel(state.visionModel)
+            }
+        }
         if (initialScreenActive) {
             viewModelScope.launch {
                 val snap = withContext(Dispatchers.IO) { screenCaptureManager.captureSnapshot() }
@@ -232,6 +258,116 @@ class LivelyViewModel(
         cameraSnapshotProvider = provider
     }
 
+    private fun buildTurnCallbacks(): VoiceSessionManager.TurnCallbacks =
+        object : VoiceSessionManager.TurnCallbacks {
+            override suspend fun onUserTurnFinalized(
+                turnId: Long,
+                text: String,
+                languageCode: String?,
+            ): List<ChatMessage> {
+                val conversationId = ensureConversationId()
+                _uiState.update {
+                    it.copy(
+                        recentUserTranscript = text,
+                        recentAssistantReply = null,
+                        recentToolCount = 0,
+                        isAnalyzingView = false,
+                    )
+                }
+                chatRepository.appendMessage(
+                    conversationId = conversationId,
+                    role = Role.USER,
+                    content = text,
+                    status = MessageStatus.COMPLETE,
+                )
+                // Record recent dialogue into VisionContextHolder so `see`/`read_text`
+                // receive conversation context for follow-ups ("what did you just see?").
+                val history = chatRepository.getMessagesOnce(conversationId)
+                    .filter { it.status != MessageStatus.ERROR }
+                    .map { msg -> msg.copy(reasoning = null, toolCalls = emptyList()) }
+                visionContextHolder.setRecentTurns(
+                    history.takeLast(6).map { msg ->
+                        val roleLabel = if (msg.role == Role.USER) "User" else "Assistant"
+                        "$roleLabel: ${msg.text}"
+                    },
+                )
+                return history
+            }
+
+            override fun currentConversationId(): String? = _uiState.value.conversationId
+
+            override fun onLanguageChanged(code: String, locked: Boolean) {
+                val canonical = SarvamVoiceConfig.normalizeLanguageCode(code)
+                _uiState.update {
+                    it.copy(
+                        languageCode = canonical,
+                        languageLocked = locked,
+                    )
+                }
+                val convId = _uiState.value.conversationId
+                viewModelScope.launch {
+                    if (!convId.isNullOrBlank()) {
+                        chatRepository.updateVoiceSettings(convId) { current ->
+                            current.copy(
+                                languageCode = canonical,
+                                languageLocked = locked,
+                            )
+                        }
+                    } else {
+                        if (SarvamVoiceConfig.isSupportedLanguageCode(canonical)) {
+                            settingsRepository.setLanguage(canonical)
+                        }
+                        settingsRepository.setLanguageLocked(locked)
+                    }
+                }
+            }
+
+            override suspend fun onAssistantReplyCompleted(
+                turnId: Long,
+                text: String,
+                reasoning: String?,
+                toolCalls: List<ToolCallRecord>,
+            ) {
+                val conversationId = ensureConversationId()
+                visionContextHolder.recordTurn("Assistant", text)
+                _uiState.update {
+                    it.copy(
+                        isAnalyzingView = false,
+                        recentAssistantReply = text,
+                        recentToolCount = toolCalls.size,
+                        lastVisionLatencyMs = toolCalls
+                            .lastOrNull { tc -> tc.toolName == "see" || tc.toolName == "read_text" }
+                            ?.durationMs ?: it.lastVisionLatencyMs,
+                    )
+                }
+                chatRepository.appendMessage(
+                    conversationId = conversationId,
+                    role = Role.ASSISTANT,
+                    content = text,
+                    status = MessageStatus.COMPLETE,
+                    reasoning = reasoning,
+                    toolCalls = toolCalls,
+                )
+            }
+
+            override suspend fun onAssistantReplyFailed(turnId: Long, error: AppError) {
+                val conversationId = ensureConversationId()
+                val errorText = error.toUserMessage(appContext)
+                _uiState.update {
+                    it.copy(
+                        isAnalyzingView = false,
+                        recentAssistantReply = errorText,
+                    )
+                }
+                chatRepository.appendMessage(
+                    conversationId = conversationId,
+                    role = Role.ASSISTANT,
+                    content = errorText,
+                    status = MessageStatus.ERROR,
+                )
+            }
+        }
+
     fun startSession() {
         _uiState.update {
             it.copy(
@@ -244,107 +380,7 @@ class LivelyViewModel(
         }
         LivelyVoiceService.start(appContext)
         wasSessionActive = true
-        voiceSessionManager.start(
-            callbacks = object : VoiceSessionManager.TurnCallbacks {
-                override suspend fun onUserTurnFinalized(
-                    turnId: Long,
-                    text: String,
-                    languageCode: String?,
-                ): List<ChatMessage> {
-                    val conversationId = ensureConversationId()
-                    _uiState.update {
-                        it.copy(
-                            recentUserTranscript = text,
-                            recentAssistantReply = null,
-                            recentToolCount = 0,
-                        )
-                    }
-                    chatRepository.appendMessage(
-                        conversationId = conversationId,
-                        role = Role.USER,
-                        content = text,
-                        status = MessageStatus.COMPLETE,
-                    )
-                    // Lively receives chat text only — tool traces, schedules, and documents
-                    // stay out of the prompt and are fetched on demand via `chat_internals`.
-                    return chatRepository.getMessagesOnce(conversationId)
-                        .filter { it.status != MessageStatus.ERROR }
-                        .map { msg -> msg.copy(reasoning = null, toolCalls = emptyList()) }
-                }
-
-                override suspend fun tryVisualReply(
-                    turnId: Long,
-                    text: String,
-                    languageCode: String?,
-                ): AppResult<String>? {
-                    val mode = _uiState.value.mediaMode
-                    val client = visionClient ?: return null
-                    if (mode == LivelyMediaMode.VOICE) return null
-                    val frame = captureCurrentFrame(mode) ?: return null
-                    _uiState.update {
-                        it.copy(
-                            lastCapturedThumbnail = frame.thumbnail,
-                            latestScreenPreview = if (mode == LivelyMediaMode.SCREEN) frame.thumbnail else it.latestScreenPreview,
-                        )
-                    }
-                    val apiKey = settingsRepository.apiKey.first()
-                    return when (
-                        val res = client.analyzeFrame(
-                            apiKey = apiKey,
-                            imageDataUrl = frame.dataUrl,
-                            prompt = text,
-                            model = _uiState.value.visionModel,
-                        )
-                    ) {
-                        is AppResult.Success -> {
-                            _uiState.update { it.copy(lastVisionLatencyMs = res.value.latencyMs, visionError = null) }
-                            AppResult.Success(res.value.answer)
-                        }
-                        is AppResult.Failure -> {
-                            _uiState.update { it.copy(visionError = res.error.toUserMessage(appContext)) }
-                            res
-                        }
-                    }
-                }
-
-                override fun currentConversationId(): String? = _uiState.value.conversationId
-
-                override suspend fun onAssistantReplyCompleted(
-                    turnId: Long,
-                    text: String,
-                    reasoning: String?,
-                    toolCalls: List<ToolCallRecord>,
-                ) {
-                    val conversationId = ensureConversationId()
-                    _uiState.update {
-                        it.copy(
-                            recentAssistantReply = text,
-                            recentToolCount = toolCalls.size,
-                        )
-                    }
-                    chatRepository.appendMessage(
-                        conversationId = conversationId,
-                        role = Role.ASSISTANT,
-                        content = text,
-                        status = MessageStatus.COMPLETE,
-                        reasoning = reasoning,
-                        toolCalls = toolCalls,
-                    )
-                }
-
-                override suspend fun onAssistantReplyFailed(turnId: Long, error: AppError) {
-                    val conversationId = ensureConversationId()
-                    val errorText = error.toUserMessage(appContext)
-                    _uiState.update { it.copy(recentAssistantReply = errorText) }
-                    chatRepository.appendMessage(
-                        conversationId = conversationId,
-                        role = Role.ASSISTANT,
-                        content = errorText,
-                        status = MessageStatus.ERROR,
-                    )
-                }
-            },
-        )
+        voiceSessionManager.start(callbacks = buildTurnCallbacks())
     }
 
     fun stopSession() {
@@ -518,85 +554,36 @@ class LivelyViewModel(
         _uiState.update { it.copy(visionError = null) }
     }
 
+    /**
+     * Unified Lively text input (G1–G3): feeds typed messages into the exact same
+     * LLM -> tools (`see`/`read_text`/`translate_text`/etc.) -> DualVoiceResponseParser -> TTS
+     * pipeline used for spoken turns, instead of bypassing directly to SarvamVisionClient.
+     */
     fun askVisionNow() {
         val state = _uiState.value
-        val client = visionClient ?: return
-        if (state.isAnalyzingView) return
-        val prompt = state.visionPrompt.trim().ifEmpty {
-            "Describe what is clearly visible in this view in 2-3 concise sentences."
+        val prompt = state.visionPrompt.trim()
+        if (prompt.isEmpty()) {
+            val hint = if (state.mediaMode == LivelyMediaMode.VOICE) {
+                "Type a message first."
+            } else {
+                "Type a message or ask a question about what you're showing."
+            }
+            _uiState.update { it.copy(visionError = hint) }
+            return
         }
-        viewModelScope.launch {
-            val frame = captureCurrentFrame(state.mediaMode)
-            if (frame == null) {
-                val hint = when (state.mediaMode) {
-                    LivelyMediaMode.VOICE -> "Switch to Camera, Screen, or Photo first."
-                    LivelyMediaMode.CAMERA -> "Camera preview is still starting — try again."
-                    LivelyMediaMode.SCREEN -> "Waiting for first screen frame…"
-                    LivelyMediaMode.PHOTO -> "Pick a photo first."
-                }
-                _uiState.update { it.copy(visionError = hint) }
-                return@launch
-            }
-            _uiState.update {
-                it.copy(
-                    isAnalyzingView = true,
-                    visionPrompt = "",
-                    visionError = null,
-                    recentUserTranscript = prompt,
-                    recentAssistantReply = null,
-                    lastCapturedThumbnail = frame.thumbnail,
-                    latestScreenPreview = if (state.mediaMode == LivelyMediaMode.SCREEN) frame.thumbnail else it.latestScreenPreview,
-                )
-            }
-            val conversationId = ensureConversationId()
-            chatRepository.appendMessage(
-                conversationId = conversationId,
-                role = Role.USER,
-                content = prompt,
-                status = MessageStatus.COMPLETE,
+        _uiState.update {
+            it.copy(
+                visionPrompt = "",
+                visionError = null,
+                recentUserTranscript = prompt,
+                recentAssistantReply = null,
+                recentToolCount = 0,
             )
-            val apiKey = settingsRepository.apiKey.first()
-            when (
-                val res = client.analyzeFrame(
-                    apiKey = apiKey,
-                    imageDataUrl = frame.dataUrl,
-                    prompt = prompt,
-                    model = state.visionModel,
-                )
-            ) {
-                is AppResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            isAnalyzingView = false,
-                            recentAssistantReply = res.value.answer,
-                            lastVisionLatencyMs = res.value.latencyMs,
-                        )
-                    }
-                    chatRepository.appendMessage(
-                        conversationId = conversationId,
-                        role = Role.ASSISTANT,
-                        content = res.value.answer,
-                        status = MessageStatus.COMPLETE,
-                    )
-                }
-                is AppResult.Failure -> {
-                    val msg = res.error.toUserMessage(appContext)
-                    _uiState.update {
-                        it.copy(
-                            isAnalyzingView = false,
-                            visionError = msg,
-                            recentAssistantReply = msg,
-                        )
-                    }
-                    chatRepository.appendMessage(
-                        conversationId = conversationId,
-                        role = Role.ASSISTANT,
-                        content = msg,
-                        status = MessageStatus.ERROR,
-                    )
-                }
-            }
         }
+        voiceSessionManager.submitTextTurn(
+            text = prompt,
+            callbacks = buildTurnCallbacks(),
+        )
     }
 
     private suspend fun captureCurrentFrame(mode: LivelyMediaMode): EncodedVisionFrame? =
@@ -707,6 +694,8 @@ class LivelyViewModel(
         // Keep Screen Share (and live voice paired with it) running across back navigation
         // until the user explicitly turns off Screen Share or taps Stop in the notification.
         if (!screenCaptureManager.isActive) {
+            visionContextHolder.registerFrameProvider(null)
+            visionContextHolder.updateSource(VisualSource.NONE)
             voiceSessionManager.stop()
             LivelyVoiceService.stop(appContext)
         }
@@ -720,6 +709,7 @@ class LivelyViewModel(
         private val localPreviewPlayer: LocalVoicePreviewPlayer? = null,
         private val visionClient: SarvamVisionClient? = null,
         private val screenCaptureManager: ScreenCaptureManager? = null,
+        private val visionContextHolder: VisionContextHolder? = null,
         private val initialConversationId: String? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
@@ -732,7 +722,15 @@ class LivelyViewModel(
                 localPreviewPlayer = localPreviewPlayer,
                 visionClient = visionClient,
                 screenCaptureManager = screenCaptureManager ?: ScreenCaptureManager(context.applicationContext),
+                visionContextHolder = visionContextHolder ?: VisionContextHolder(),
                 initialConversationId = initialConversationId,
             ) as T
     }
+}
+
+private fun LivelyMediaMode.toVisualSource(): VisualSource = when (this) {
+    LivelyMediaMode.VOICE -> VisualSource.NONE
+    LivelyMediaMode.CAMERA -> VisualSource.CAMERA
+    LivelyMediaMode.SCREEN -> VisualSource.SCREEN
+    LivelyMediaMode.PHOTO -> VisualSource.PHOTO
 }

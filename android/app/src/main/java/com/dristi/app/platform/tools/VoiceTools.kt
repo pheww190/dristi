@@ -164,7 +164,7 @@ class SetVoiceLanguageTool(
             )
         }
 
-        val effectiveLock = explicitLock ?: false
+        val effectiveLock = explicitLock ?: true
         store.saveLanguageOverride(conversationId, languageCode = canonical, lock = effectiveLock)
         if (controller.shouldApplyTo(conversationId)) {
             controller.setLanguage(code = canonical, lock = effectiveLock)
