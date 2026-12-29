@@ -6,9 +6,65 @@
 Dristi is a bring-your-own-key (BYOK) Android assistant built on Sarvam AI.
 You give it a key. It gives you a phone that listens and acts.
 
-**[Website](https://anandk2662.github.io/dristi/)** · **[Try the test APK](#try-the-test-apk)**
+**[Website](https://anandk2662.github.io/dristi/)** · **[Install](#install)**
 
 > **Status: early preview — v3.7.** Test build, Android 10+.
+
+---
+
+## Install
+
+Dristi is a test APK. There are three ways onto Android 10+ — pick the one that fits you.
+
+### 1. An emulator — the cleanest way
+
+No cable, no Play Protect, no "unknown app" warnings. Make an Android 10+ virtual device, then drag the
+APK onto the emulator window (or `adb install -r`).
+
+The cost is setup: the emulator's mic and camera are virtual. Point the camera at the virtual scene
+(Extended Controls → Camera) and route audio in from the host mic (Extended Controls → Microphone).
+A few minutes of fiddling, and you have a sandbox where nothing you tap can touch your real phone.
+**If you don't trust a test build yet, this is the way.**
+
+### 2. adb — the best way if you're already a developer
+
+Already have `adb` and USB debugging on? This is the fastest path, and the only one that skips every
+warning:
+
+```bash
+adb install -r android/buildcache/apk5.3.apk
+```
+
+### 3. Straight from the browser — and Google's door
+
+Download the APK, allow "install unknown apps" for your browser, tap Install — and then meet Google
+Play Protect, which does not like this app. Dristi asks for SMS and notification-listener permissions
+(that is how the SMS and notification tools work), and Play Protect's enhanced fraud protection blocks
+any browser-downloaded APK that declares those — with no "Install anyway" button. Google is doing its
+job; Dristi simply lives on the wrong side of that rule.
+
+Two ways to knock politely, if you're sure:
+
+1. **Play Store → profile icon → Play Protect → settings gear → turn off "Scan apps with Play Protect"**
+   → install → turn it back on straight away.
+2. If that doesn't lift it (on many phones the sensitive-permission rule is separate from the scanner),
+   there is no third button — go back to option 1 or 2.
+
+On Android 13+, notification access also needs **App info → ⋮ → Allow restricted settings**.
+
+### After installing
+
+1. Open Dristi → **Settings → Profile → API key** and paste your Sarvam API key.
+2. Open **Permissions** and switch on the tool permissions you want the assistant to use.
+   Turn on the matching Android permission when prompted.
+3. Start chatting — or open **Lively** for a live voice conversation.
+
+Notes:
+
+- It is a debug build. Expect rough edges.
+- The key is stored on the device only. `allowBackup=false`. It is sent to Sarvam only, in the request header.
+- Tools only run when their tool permission is on.
+- "Call me" needs a Voice Agents agent + number; "Deep work" needs a Cowork agent id — both in Settings.
 
 ---
 
@@ -200,35 +256,6 @@ Live at [anandk2662.github.io/dristi](https://anandk2662.github.io/dristi/).
 - **Content Studio** — dubbing and Instant Voice Cloning
 - **Voice Agents** — outbound "Call me" tasks
 - **Cowork** — "Deep work" research tasks
-
----
-
-## Try the test APK
-
-The current test build is at [`android/buildcache/apk5.3.apk`](android/buildcache/apk5.3.apk).
-
-**Install with adb (recommended).** Google's Play Protect will warn about a browser-downloaded APK as an
-"unsafe app". Skip that by installing over USB:
-
-```bash
-adb install -r android/buildcache/apk5.3.apk
-```
-
-Or install it from the phone (allow "install unknown apps" for your browser / file manager).
-
-1. Download the APK to an Android phone (Android 10 or newer).
-2. Install it — via adb (above), or on the phone with "install unknown apps" allowed.
-3. Open Dristi → **Settings → Profile → API key** and paste your Sarvam API key.
-4. Open **Permissions** and switch on the tool permissions you want the assistant to use.
-   Turn on the matching Android permission when prompted.
-5. Start chatting — or open **Lively** for a live voice conversation.
-
-Notes:
-
-- It is a debug build. Expect rough edges.
-- The key is stored on the device only. `allowBackup=false`. It is sent to Sarvam only, in the request header.
-- Tools only run when their tool permission is on.
-- "Call me" needs a Voice Agents agent + number; "Deep work" needs a Cowork agent id — both in Settings.
 
 ---
 
