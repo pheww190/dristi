@@ -43,7 +43,7 @@ Live at [anandk2662.github.io/dristi](https://anandk2662.github.io/dristi/).
 ## What is Dristi?
 
 - **Bring your own key.** Your Sarvam API key lives on your phone, in your settings.
-- **It acts, not just answers.** 65 tools on your device — clock, system, notifications, contacts, SMS,
+- **It acts, not just answers.** 69 tools on your device — clock, system, notifications, contacts, SMS,
   notes, reminders, calendar, schedules, documents, translation, voice and more.
 - **You decide what it may do.** Two layers of permission — Android, and fine-grained tool switches
   under it. Nothing runs without your consent.
@@ -60,10 +60,14 @@ Live at [anandk2662.github.io/dristi](https://anandk2662.github.io/dristi/).
   (rename, delete, auto-title, search).
 - **Thought + tool trace** on every reply — expand to see the reasoning, each tool's name,
   its JSON arguments, the result and the time it took.
-- **65 device tools** (see [Tools](#tools)), each gated by its own permission switch.
+- **69 device tools** (see [Tools](#tools)), each gated by its own permission switch.
 - **Prism router** — a fast `sarvam-prism` intent decision picks the intent and sends only the
   relevant tool schemas (falls back to all tools on any error).
 - **Chat menu (⋮)** — *Files in this chat* and *Schedules from this chat*; **Continue in Lively**.
+- **Per-chat model selector** — pick Sarvam 105B or a Token Factory model (the model list is fetched live),
+  and it stays with that chat.
+- **Attachments with preview** — Markdown, text and image attachments open in a preview; images are routed
+  to a vision model when one is selected, or to **Sarvam Document AI** when its toggle is on.
 - **Attach** — `+` opens a sheet: camera, photo, or a document (PDF / image).
 
 ### Lively — live voice, camera, screen
@@ -151,7 +155,7 @@ Live at [anandk2662.github.io/dristi](https://anandk2662.github.io/dristi/).
 
 ## Tools
 
-65 tools, grouped:
+69 tools, grouped:
 
 | Group | Tools |
 |---|---|
@@ -165,6 +169,8 @@ Live at [anandk2662.github.io/dristi](https://anandk2662.github.io/dristi/).
 | Documents | `list_documents`, `get_document`, `extract_document`, `translate_document` |
 | Translate | `translate_text` |
 | Voice | `set_voice_language`, `get_voice_state`, `list_voice_models`, `set_voice_model`, `set_voice_speaker` |
+| Vision | `see`, `read_text` |
+| Audio | `speak`, `transcribe` |
 | Media & work | `dub_media`, `call_me`, `deep_research` |
 | Chat | `chat_internals` |
 
@@ -199,13 +205,13 @@ Live at [anandk2662.github.io/dristi](https://anandk2662.github.io/dristi/).
 
 ## Try the test APK
 
-The current test build is at [`android/buildcache/apk4.1.apk`](android/buildcache/apk4.1.apk).
+The current test build is at [`android/buildcache/apk5.3.apk`](android/buildcache/apk5.3.apk).
 
 **Install with adb (recommended).** Google's Play Protect will warn about a browser-downloaded APK as an
 "unsafe app". Skip that by installing over USB:
 
 ```bash
-adb install -r android/buildcache/apk4.1.apk
+adb install -r android/buildcache/apk5.3.apk
 ```
 
 Or install it from the phone (allow "install unknown apps" for your browser / file manager).
