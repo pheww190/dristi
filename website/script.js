@@ -714,4 +714,77 @@
       })
       .catch(() => {});
   }
+
+  // Hero video deck — one clip at a time; the others peek behind. Sound on by default.
+  const videoDeck = document.getElementById("videoDeck");
+  if (videoDeck) {
+    const deckCards = Array.from(videoDeck.querySelectorAll(".swap-card"));
+    const deckVideos = deckCards.map((c) => c.querySelector("video"));
+    const deckLabel = document.getElementById("videoDeckStatus");
+    const deckPlayBtn = document.getElementById("videoDeckPlay");
+    let activeClip = 0;
+
+    const paintDeck = () => {
+      deckCards.forEach((card, i) => {
+        const slot = (i - activeClip + deckCards.length) % deckCards.length;
+        card.setAttribute("data-slot", String(slot));
+      });
+      if (deckLabel) deckLabel.textContent = `${activeClip + 1} / ${deckCards.length}`;
+    };
+
+    const playClip = () => {
+      if (deckPlayBtn) deckPlayBtn.hidden = true;
+      deckVideos.forEach((v, i) => {
+        if (!v) return;
+        if (i === activeClip) {
+          v.muted = false;
+          try {
+            v.currentTime = 0;
+          } catch (_) {}
+          const p = v.play();
+          if (p && typeof p.catch === "function") {
+            p.catch(() => {
+              // The browser blocked sound autoplay — one tap starts it.
+              if (deckPlayBtn) deckPlayBtn.hidden = false;
+            });
+          }
+        } else {
+          v.pause();
+        }
+      });
+    };
+
+    const goClip = (next) => {
+      activeClip = (next + deckCards.length) % deckCards.length;
+      paintDeck();
+      playClip();
+    };
+
+    deckVideos.forEach((v, i) => {
+      if (!v) return;
+      v.addEventListener("ended", () => {
+        if (i === activeClip) goClip(activeClip + 1);
+      });
+      v.addEventListener("playing", () => {
+        if (deckPlayBtn) deckPlayBtn.hidden = true;
+      });
+    });
+
+    document.getElementById("videoDeckNext")?.addEventListener("click", () => goClip(activeClip + 1));
+    document.getElementById("videoDeckPrev")?.addEventListener("click", () => goClip(activeClip - 1));
+    deckPlayBtn?.addEventListener("click", () => {
+      const v = deckVideos[activeClip];
+      if (!v) return;
+      v.muted = false;
+      const p = v.play();
+      if (p && typeof p.then === "function") {
+        p.then(() => {
+          if (deckPlayBtn) deckPlayBtn.hidden = true;
+        }).catch(() => {});
+      }
+    });
+
+    paintDeck();
+    playClip();
+  }
 })();

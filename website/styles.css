@@ -2280,3 +2280,25 @@ html[data-theme="light"] .demo-phone-mini {
 .hero.hero-solo {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* Hero video deck (one clip at a time, the rest peek behind) */
+.swap-card video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  background: #000;
+}
+
+.video-deck-play {
+  position: relative;
+  z-index: 7;
+  margin-top: 6px;
+  padding: 8px 18px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-high);
+  color: var(--text);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
