@@ -27,4 +27,8 @@ data class MessageEntity(
     val reasoning: String? = null,
     val translatedText: String? = null,
     val translatedLanguage: String? = null,
+    val attachmentId: String? = null,
+    val attachmentTitle: String? = null,
+    val attachmentMimeType: String? = null,
+    val attachmentLocalPath: String? = null,
 )

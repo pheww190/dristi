@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.dristi.app.R
 import com.dristi.app.data.chat.ChatMessage
+import com.dristi.app.data.chat.MessageAttachment
 import com.dristi.app.data.chat.MessageStatus
 import com.dristi.app.data.chat.Role as MessageRole
 import com.dristi.app.ui.theme.dristiLogoRes
@@ -48,6 +49,7 @@ fun MessageBubble(
     modifier: Modifier = Modifier,
     onRetry: (() -> Unit)? = null,
     onReply: (() -> Unit)? = null,
+    onAttachmentClick: ((MessageAttachment) -> Unit)? = null,
 ) {
     val isUser = message.role == MessageRole.USER
     val isError = message.status == MessageStatus.ERROR
@@ -100,11 +102,24 @@ fun MessageBubble(
                 contentColor = contentColor,
             ) {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    if (isUser || isError) {
-                        Text(
-                            text = message.text,
-                            style = MaterialTheme.typography.bodyLarge,
+                    val attachment = message.attachment
+                    if (isUser && attachment != null) {
+                        MessageAttachmentPreview(
+                            attachment = attachment,
+                            onClick = { onAttachmentClick?.invoke(attachment) },
+                            modifier = Modifier.fillMaxWidth(),
                         )
+                        if (message.text.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
+                    }
+                    if (isUser || isError) {
+                        if (message.text.isNotBlank()) {
+                            Text(
+                                text = message.text,
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
                     } else {
                         MarkdownText(
                             markdown = message.text,

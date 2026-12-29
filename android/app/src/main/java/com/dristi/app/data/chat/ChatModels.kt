@@ -32,6 +32,41 @@ data class ToolCallRecord(
     val createdAt: Long = 0L,
 )
 
+data class MessageAttachment(
+    val id: String,
+    val title: String,
+    val mimeType: String,
+    val localPath: String? = null,
+) {
+    private val lowerTitle: String get() = title.lowercase()
+    private val lowerMime: String get() = mimeType.lowercase()
+
+    val isImage: Boolean
+        get() = lowerMime.startsWith("image/") ||
+            lowerTitle.endsWith(".jpg") ||
+            lowerTitle.endsWith(".jpeg") ||
+            lowerTitle.endsWith(".png") ||
+            lowerTitle.endsWith(".webp") ||
+            lowerTitle.endsWith(".gif")
+
+    val isMarkdown: Boolean
+        get() = lowerMime.contains("markdown") ||
+            lowerTitle.endsWith(".md") ||
+            lowerTitle.endsWith(".markdown")
+
+    val isPlainText: Boolean
+        get() = !isMarkdown && (
+            lowerMime == "text/plain" ||
+                lowerTitle.endsWith(".txt") ||
+                lowerTitle.endsWith(".log") ||
+                lowerTitle.endsWith(".csv") ||
+                lowerTitle.endsWith(".json")
+            )
+
+    val canPreview: Boolean
+        get() = isImage || isMarkdown || isPlainText
+}
+
 data class ChatMessage(
     val id: String,
     val role: Role,
@@ -42,6 +77,7 @@ data class ChatMessage(
     val toolCalls: List<ToolCallRecord> = emptyList(),
     val translatedText: String? = null,
     val translatedLanguage: String? = null,
+    val attachment: MessageAttachment? = null,
 )
 
 data class Conversation(

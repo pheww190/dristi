@@ -27,6 +27,7 @@ data class ConversationVoiceSettingsEntity(
     val languageLocked: Boolean? = null,
     val outputMode: String? = null,
     val sttMode: String? = null,
+    val chatModel: String? = null,
     val updatedAt: Long = System.currentTimeMillis(),
 ) {
     val hasAnyOverride: Boolean
@@ -35,5 +36,6 @@ data class ConversationVoiceSettingsEntity(
             languageCode != null ||
             languageLocked != null ||
             outputMode != null ||
-            sttMode != null
+            sttMode != null ||
+            chatModel != null
 }
