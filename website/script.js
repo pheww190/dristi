@@ -666,7 +666,7 @@
 
         list.forEach((v) => {
           const card = document.createElement("article");
-          card.className = "video-card reveal";
+          card.className = "video-card";
 
           if (v.type === "x" && v.url) {
             const bq = document.createElement("blockquote");

@@ -50,7 +50,7 @@
         <a href="#phase-f">v5.3 Suite</a>
         <a href="#pillars">Features</a>
         <a href="#languages">Languages</a>
-        <a href="#screenshots">Screens</a>
+        <a href="archive.html">Screens ↗</a>
         <a href="#architecture">Architecture</a>
         <a href="#install">Download</a>
         <a
@@ -106,7 +106,7 @@
     <!-- Hero: Three.js 3D Neural Core + clean balanced split -->
     <section class="hero-band">
       <canvas id="hero3dCanvas" class="hero3d-canvas" aria-hidden="true"></canvas>
-      <div class="hero container">
+      <div class="hero hero-solo container">
         <div class="hero-copy reveal">
           <div class="status-pill">
             <span class="pulse-dot" aria-hidden="true"></span>
@@ -154,52 +154,7 @@
           </div>
         </div>
 
-        <!-- React Bits Card Swap 3D Interactive Stack (refined proportions for mobile & desktop) -->
-        <div class="hero-stage reveal" data-delay="100">
-          <div class="device-glow" aria-hidden="true"></div>
-          <div class="card-swap" id="cardSwap" aria-label="Interactive stack of Dristi app screenshots">
-            <figure class="swap-card" data-slot="0" data-lb-index="0">
-              <img src="archive/v3.7/screenshots/lively-kannada-listening.jpg" alt="Dristi Lively live listening in Kannada" />
-              <figcaption>
-                <span class="swap-badge">Live Voice · Kannada</span>
-                <strong>Hands-free Lively session</strong>
-              </figcaption>
-            </figure>
-            <figure class="swap-card" data-slot="1" data-lb-index="1">
-              <img src="archive/v3.7/screenshots/chat-alarm-tool-te.jpg" alt="Telugu voice command executing set_alarm tool in 76ms" />
-              <figcaption>
-                <span class="swap-badge">Tool Call · 76 ms</span>
-                <strong>Telugu command → Alarm set</strong>
-              </figcaption>
-            </figure>
-            <figure class="swap-card" data-slot="2" data-lb-index="2">
-              <img src="archive/v3.7/screenshots/chat-alarm-tool-en.jpg" alt="English alarm tool trace showing JSON arguments and result" />
-              <figcaption>
-                <span class="swap-badge">Tool Call · 36 ms</span>
-                <strong>Inspectable JSON tool trace</strong>
-              </figcaption>
-            </figure>
-            <figure class="swap-card" data-slot="3" data-lb-index="3">
-              <img src="archive/v3.7/screenshots/permissions.png" alt="Granular two-layer Android and tool permissions screen" />
-              <figcaption>
-                <span class="swap-badge">Consent Gate</span>
-                <strong>Two-layer permission control</strong>
-              </figcaption>
-            </figure>
-            <figure class="swap-card" data-slot="4" data-lb-index="4">
-              <img src="archive/v3.7/screenshots/lively-telugu-capabilities.jpg" alt="Dristi speaking Telugu explaining phone capabilities" />
-              <figcaption>
-                <span class="swap-badge">Live Voice · Telugu</span>
-                <strong>Native-language spoken replies</strong>
-              </figcaption>
-            </figure>
-          </div>
-          <div class="deck-controls">
-            <button type="button" class="deck-btn" id="deckPrev" aria-label="Previous screenshot">←</button>
-            <span class="deck-status" id="deckStatus">1 / 5</span>
-            <button type="button" class="deck-btn" id="deckNext" aria-label="Next screenshot">→</button>
-          </div>
-        </div>
+
       </div>
     </section>
 
@@ -223,11 +178,6 @@
           <div class="video-follow-links" id="videoFollowLinks"></div>
         </div>
       </div>
-    </section>
-
-    <!-- Infinite Horizontal Marquee Reel (compact on mobile, pauses on hover) -->
-    <section class="marquee-band" aria-label="Live app screenshot reel">
-      <div class="marquee-track" id="marqueeRowA"></div>
     </section>
 
     <!-- Interactive Web App Demo Spotlight -->
@@ -454,7 +404,7 @@
               </svg>
               Play with sound
             </button>
-            <a class="btn btn-secondary btn-lg" href="#screenshots">Browse screens</a>
+            <a class="btn btn-secondary btn-lg" href="archive.html">Browse screens</a>
           </div>
         </div>
 
@@ -592,34 +542,6 @@
           <p class="lp-user" id="lpUser">“कल सुबह सात बजे का अलार्म लगा दो”</p>
           <code class="lp-tool" id="lpTool">set_alarm({ hour: 7, minute: 0 }) → Allowed</code>
           <p class="lp-reply" id="lpReply">जी, मैंने कल सुबह 7:00 बजे का अलार्म लगा दिया है।</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- Single Unified App Gallery (clean 2-col mobile, 4-col desktop, expandable from 6 -> 13) -->
-    <section id="screenshots" class="section-band">
-      <div class="container">
-        <div class="section-head-split reveal">
-          <div>
-            <span class="eyebrow">App Screens · archived v3.7</span>
-            <h2>Real captures from the Android app.</h2>
-          </div>
-          <p>
-            The v3.7 screenshot set, kept as an archive. Status and navigation bars cropped out. Filter by flow or
-            tap any screenshot to inspect it full-size.
-          </p>
-        </div>
-
-        <div class="filter-bar reveal" role="tablist" aria-label="Filter app screenshots">
-          <button class="filter-chip active" type="button" data-filter="all">All (13)</button>
-          <button class="filter-chip" type="button" data-filter="voice">Live Voice</button>
-          <button class="filter-chip" type="button" data-filter="tools">Tool Calls</button>
-          <button class="filter-chip" type="button" data-filter="chat">Chat &amp; Reasoning</button>
-          <button class="filter-chip" type="button" data-filter="permissions">Permissions</button>
-        </div>
-
-        <div class="focus-grid" id="focusGrid">
-          <!-- Populated from script.js with all 13 cropped screenshots -->
         </div>
       </div>
     </section>

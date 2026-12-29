@@ -2275,3 +2275,8 @@ html[data-theme="light"] .demo-phone-mini {
   background: var(--surface-high);
   border-color: var(--primary);
 }
+
+/* Home hero without the old screenshot deck: single column */
+.hero.hero-solo {
+  grid-template-columns: minmax(0, 1fr);
+}
