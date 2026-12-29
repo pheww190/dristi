@@ -6,7 +6,7 @@
 Dristi is a bring-your-own-key (BYOK) Android assistant built on Sarvam AI.
 You give it a key. It gives you a phone that listens and acts.
 
-**[Website](https://anandk2662.github.io/dristi/)** · **[Install](#install)**
+**[Website](https://pheww190.github.io/dristi/)** · **[Install](#install)**
 
 > **Status: early preview — v3.7.** Test build, Android 10+.
 
@@ -88,7 +88,7 @@ Notes:
 
 ## Website
 
-Live at [anandk2662.github.io/dristi](https://anandk2662.github.io/dristi/).
+Live at [pheww190.github.io/dristi](https://pheww190.github.io/dristi/).
 
 | Home | Languages |
 |---|---|
