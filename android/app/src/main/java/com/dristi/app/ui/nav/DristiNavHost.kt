@@ -502,12 +502,6 @@ fun DristiNavHost(
                 onResetVoiceTuning = viewModel::resetVoiceTuningDefaults,
                 onToggleBargeIn = viewModel::setBargeInEnabled,
                 onSaveVoiceLlmModel = viewModel::saveVoiceLlmModel,
-                onSaveVideoModel = viewModel::saveVideoModel,
-                onToggleDocumentAi = viewModel::setDocumentAiEnabled,
-                onSelectAiMode = viewModel::selectAiMode,
-                onSelectDetectionMode = viewModel::selectDetectionMode,
-                onSelectDetectionEngine = viewModel::selectDetectionEngine,
-                onSelectCropMode = viewModel::selectCropMode,
                 onBackClick = { navController.safePopBackStack() },
             )
         }
