@@ -2200,3 +2200,78 @@ html[data-theme="light"] .demo-phone-mini {
   .demo-showcase-actions .btn { width: 100%; }
   .hero3d-canvas { opacity: 0.65; }
 }
+
+/* Latest videos rail (home) — reads videos.json */
+.video-rail {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 18px;
+  margin-top: 26px;
+}
+
+.video-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 12px;
+  overflow: hidden;
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.video-card video {
+  width: 100%;
+  border-radius: var(--radius-md);
+  background: #000;
+  display: block;
+}
+
+.video-card .twitter-tweet {
+  margin: 0 auto !important;
+}
+
+.video-caption {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.video-follow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.video-follow-label {
+  font-size: 0.82rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.video-follow-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.video-follow-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-size: 0.86rem;
+  text-decoration: none;
+  transition: border-color 0.2s var(--ease), background 0.2s var(--ease);
+}
+
+.video-follow-link:hover {
+  background: var(--surface-high);
+  border-color: var(--primary);
+}

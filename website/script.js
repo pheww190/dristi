@@ -4,91 +4,91 @@
   // All 13 cropped app screenshots (zero status bar / gesture pill)
   const ALL_SCREENSHOTS = [
     {
-      src: "screenshots/lively-kannada-listening.jpg",
+      src: "archive/v3.7/screenshots/lively-kannada-listening.jpg",
       title: "Lively · Listening (Kannada)",
       sub: "Auto-detected Kannada voice input with live native transcript",
       tag: "Live Voice",
       cat: "voice",
     },
     {
-      src: "screenshots/chat-alarm-tool-te.jpg",
+      src: "archive/v3.7/screenshots/chat-alarm-tool-te.jpg",
       title: "Telugu Voice → set_alarm",
       sub: "Executes native Android Clock alarm in 76 ms with Telugu label",
       tag: "Tool Call",
       cat: "tools",
     },
     {
-      src: "screenshots/chat-alarm-tool-en.jpg",
+      src: "archive/v3.7/screenshots/chat-alarm-tool-en.jpg",
       title: "Alarm Tool Trace (36 ms)",
       sub: "Expandable JSON arguments, result & status right inside Chat",
       tag: "Tool Call",
       cat: "tools",
     },
     {
-      src: "screenshots/permissions.png",
+      src: "archive/v3.7/screenshots/permissions.png",
       title: "Two-Layer Permissions",
       sub: "Android OS permissions paired with granular Dristi tool toggles",
       tag: "Permissions",
       cat: "permissions",
     },
     {
-      src: "screenshots/lively-telugu-capabilities.jpg",
+      src: "archive/v3.7/screenshots/lively-telugu-capabilities.jpg",
       title: "Lively · Telugu Capabilities",
       sub: "Explains alarms, timers, DND, SMS & contacts in Telugu",
       tag: "Live Voice",
       cat: "voice",
     },
     {
-      src: "screenshots/chat-thought.png",
+      src: "archive/v3.7/screenshots/chat-thought.png",
       title: "Reasoning Trace + Answer",
       sub: "Collapsible thinking block above the final assistant reply",
       tag: "Reasoning",
       cat: "chat",
     },
     {
-      src: "screenshots/lively-alarm-toast.jpg",
+      src: "archive/v3.7/screenshots/lively-alarm-toast.jpg",
       title: "Live Alarm Triggered",
       sub: "Spoken English request invokes Android alarm with Telugu toast",
       tag: "Tool Call",
       cat: "tools",
     },
     {
-      src: "screenshots/lively-kannada-intro.jpg",
+      src: "archive/v3.7/screenshots/lively-kannada-intro.jpg",
       title: "Lively · Speaking (Kannada)",
       sub: "Real-time Bulbul voice playback with synchronized live caption",
       tag: "Live Voice",
       cat: "voice",
     },
     {
-      src: "screenshots/lively-kannada-capabilities.jpg",
+      src: "archive/v3.7/screenshots/lively-kannada-capabilities.jpg",
       title: "Kannada Device Help",
       sub: "Interactive voice explanation of alarms, timers & DND",
       tag: "Live Voice",
       cat: "voice",
     },
     {
-      src: "screenshots/lively-telugu-listening.jpg",
+      src: "archive/v3.7/screenshots/lively-telugu-listening.jpg",
       title: "Lively · Listening (Telugu)",
       sub: "Active mic orb ready for continuous follow-up turns",
       tag: "Live Voice",
       cat: "voice",
     },
     {
-      src: "screenshots/lively-telugu-speaking.jpg",
+      src: "archive/v3.7/screenshots/lively-telugu-speaking.jpg",
       title: "Lively · Speaking (Telugu)",
       sub: "Low-latency native Telugu speech response",
       tag: "Live Voice",
       cat: "voice",
     },
     {
-      src: "screenshots/chat-tools.png",
+      src: "archive/v3.7/screenshots/chat-tools.png",
       title: "Chat With Tool Catalog",
       sub: "Markdown responses summarizing callable Android tools",
       tag: "Chat",
       cat: "chat",
     },
     {
-      src: "screenshots/chat-tool-list.png",
+      src: "archive/v3.7/screenshots/chat-tool-list.png",
       title: "Tool Execution List",
       sub: "Clear view of every tool call and permission state",
       tag: "Tool Call",
@@ -628,5 +628,90 @@
     };
     renderScenario();
     setInterval(renderScenario, 4600);
+  }
+
+  // Latest videos rail — reads videos.json (newest first). X posts use the official X embed.
+  const videoRail = document.getElementById("videoRail");
+  const videoFollowLinks = document.getElementById("videoFollowLinks");
+
+  const loadTwitterWidgets = (container) => {
+    const run = () => {
+      if (window.twttr && window.twttr.widgets) {
+        window.twttr.widgets.load(container);
+      }
+    };
+    if (window.twttr && window.twttr.widgets) {
+      run();
+      return;
+    }
+    let script = document.getElementById("twitter-widgets-js");
+    if (!script) {
+      script = document.createElement("script");
+      script.id = "twitter-widgets-js";
+      script.async = true;
+      script.src = "https://platform.twitter.com/widgets.js";
+      script.charset = "utf-8";
+      document.body.appendChild(script);
+    }
+    script.addEventListener("load", run);
+  };
+
+  if (videoRail) {
+    fetch("videos.json", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const list = (data && Array.isArray(data.videos) ? data.videos : []).slice();
+        list.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+        videoRail.innerHTML = "";
+
+        list.forEach((v) => {
+          const card = document.createElement("article");
+          card.className = "video-card reveal";
+
+          if (v.type === "x" && v.url) {
+            const bq = document.createElement("blockquote");
+            bq.className = "twitter-tweet";
+            bq.setAttribute("data-theme", "dark");
+            bq.setAttribute("data-dnt", "true");
+            const link = document.createElement("a");
+            link.href = v.url;
+            link.textContent = v.author || "View post on X";
+            bq.appendChild(link);
+            card.appendChild(bq);
+          } else if (v.src) {
+            const vid = document.createElement("video");
+            vid.src = v.src;
+            if (v.poster) vid.poster = v.poster;
+            vid.controls = true;
+            vid.playsInline = true;
+            vid.preload = "metadata";
+            vid.setAttribute("aria-label", v.title || "Dristi video");
+            card.appendChild(vid);
+            if (v.title) {
+              const cap = document.createElement("p");
+              cap.className = "video-caption";
+              cap.textContent = v.title;
+              card.appendChild(cap);
+            }
+          }
+          videoRail.appendChild(card);
+        });
+
+        if (list.some((v) => v.type === "x")) loadTwitterWidgets(videoRail);
+
+        if (videoFollowLinks && data && Array.isArray(data.accounts)) {
+          videoFollowLinks.innerHTML = "";
+          data.accounts.forEach((acct) => {
+            const a = document.createElement("a");
+            a.className = "video-follow-link";
+            a.href = acct.url;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.textContent = acct.handle;
+            videoFollowLinks.appendChild(a);
+          });
+        }
+      })
+      .catch(() => {});
   }
 })();

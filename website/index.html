@@ -47,7 +47,7 @@
       <div class="nav-links" id="navLinks">
         <a href="demo.html" class="nav-demo-link"><span class="nav-demo-dot" aria-hidden="true"></span>Live Demo</a>
         <a href="#film">Launch Film</a>
-        <a href="#phase-f">v3.7 Suite</a>
+        <a href="#phase-f">v5.3 Suite</a>
         <a href="#pillars">Features</a>
         <a href="#languages">Languages</a>
         <a href="#screenshots">Screens</a>
@@ -110,7 +110,7 @@
         <div class="hero-copy reveal">
           <div class="status-pill">
             <span class="pulse-dot" aria-hidden="true"></span>
-            <span>Sarvam AI × Android · v3.7 BYOK</span>
+            <span>Sarvam AI × Android · v5.3 BYOK</span>
           </div>
 
           <h1 class="hero-title">
@@ -140,7 +140,7 @@
 
           <div class="hero-proof">
             <div class="proof-item">
-              <strong data-count="25" data-suffix="+ Tools">25+ Tools</strong>
+              <strong data-count="69" data-suffix=" Tools">69 Tools</strong>
               <span>Device &amp; AI</span>
             </div>
             <div class="proof-item">
@@ -159,35 +159,35 @@
           <div class="device-glow" aria-hidden="true"></div>
           <div class="card-swap" id="cardSwap" aria-label="Interactive stack of Dristi app screenshots">
             <figure class="swap-card" data-slot="0" data-lb-index="0">
-              <img src="screenshots/lively-kannada-listening.jpg" alt="Dristi Lively live listening in Kannada" />
+              <img src="archive/v3.7/screenshots/lively-kannada-listening.jpg" alt="Dristi Lively live listening in Kannada" />
               <figcaption>
                 <span class="swap-badge">Live Voice · Kannada</span>
                 <strong>Hands-free Lively session</strong>
               </figcaption>
             </figure>
             <figure class="swap-card" data-slot="1" data-lb-index="1">
-              <img src="screenshots/chat-alarm-tool-te.jpg" alt="Telugu voice command executing set_alarm tool in 76ms" />
+              <img src="archive/v3.7/screenshots/chat-alarm-tool-te.jpg" alt="Telugu voice command executing set_alarm tool in 76ms" />
               <figcaption>
                 <span class="swap-badge">Tool Call · 76 ms</span>
                 <strong>Telugu command → Alarm set</strong>
               </figcaption>
             </figure>
             <figure class="swap-card" data-slot="2" data-lb-index="2">
-              <img src="screenshots/chat-alarm-tool-en.jpg" alt="English alarm tool trace showing JSON arguments and result" />
+              <img src="archive/v3.7/screenshots/chat-alarm-tool-en.jpg" alt="English alarm tool trace showing JSON arguments and result" />
               <figcaption>
                 <span class="swap-badge">Tool Call · 36 ms</span>
                 <strong>Inspectable JSON tool trace</strong>
               </figcaption>
             </figure>
             <figure class="swap-card" data-slot="3" data-lb-index="3">
-              <img src="screenshots/permissions.png" alt="Granular two-layer Android and tool permissions screen" />
+              <img src="archive/v3.7/screenshots/permissions.png" alt="Granular two-layer Android and tool permissions screen" />
               <figcaption>
                 <span class="swap-badge">Consent Gate</span>
                 <strong>Two-layer permission control</strong>
               </figcaption>
             </figure>
             <figure class="swap-card" data-slot="4" data-lb-index="4">
-              <img src="screenshots/lively-telugu-capabilities.jpg" alt="Dristi speaking Telugu explaining phone capabilities" />
+              <img src="archive/v3.7/screenshots/lively-telugu-capabilities.jpg" alt="Dristi speaking Telugu explaining phone capabilities" />
               <figcaption>
                 <span class="swap-badge">Live Voice · Telugu</span>
                 <strong>Native-language spoken replies</strong>
@@ -199,6 +199,28 @@
             <span class="deck-status" id="deckStatus">1 / 5</span>
             <button type="button" class="deck-btn" id="deckNext" aria-label="Next screenshot">→</button>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Latest videos · home always shows the newest clips (videos.json) -->
+    <section id="videos" class="section-band">
+      <div class="container">
+        <div class="section-head-split reveal">
+          <div>
+            <span class="eyebrow">Latest videos</span>
+            <h2>Fresh from the phone.</h2>
+          </div>
+          <p>
+            Newest first, straight from our X posts. New clips land here the moment they are added.
+          </p>
+        </div>
+
+        <div class="video-rail" id="videoRail" aria-live="polite"></div>
+
+        <div class="video-follow reveal">
+          <span class="video-follow-label">Follow the build on X</span>
+          <div class="video-follow-links" id="videoFollowLinks"></div>
         </div>
       </div>
     </section>
@@ -254,12 +276,12 @@
       </div>
     </section>
 
-    <!-- New in v3.7 · Phase F Suite (animated line-art SVG + papercraft tilt) -->
+    <!-- New in v5.3 · Phase F Suite (animated line-art SVG + papercraft tilt) -->
     <section id="phase-f" class="section-band">
       <div class="container">
         <div class="section-head-split reveal">
           <div>
-            <span class="eyebrow">New in v3.7 · Phase F Suite</span>
+            <span class="eyebrow">New in v5.3 · Phase F Suite</span>
             <h2>Vision, translation, dubbing, voice cloning &amp; deep work.</h2>
           </div>
           <p>
@@ -332,7 +354,7 @@
                   <path class="draw-path" d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/>
                 </svg>
               </div>
-              <span class="phase-f-opt">v3.7 UX</span>
+              <span class="phase-f-opt">v5.3 UX</span>
             </div>
             <span class="phase-f-tag">Instant Voice Clone</span>
             <h3>Speak in your own voice</h3>
@@ -374,6 +396,25 @@
             <p>
               Trigger configurable Sarvam outbound calls (<code>CallMeTool</code>) and background managed-agent
               research tasks (<code>DeepResearchTool</code>).
+            </p>
+          </article>
+
+          <article class="phase-f-card tilt-card spotlight reveal" data-delay="150">
+            <div class="phase-f-meta">
+              <div class="phase-f-icon">
+                <svg viewBox="0 0 24 24">
+                  <path class="draw-path" d="M4 5h16v12H4z"/>
+                  <path class="draw-path" d="M8 21h8M12 17v4"/>
+                </svg>
+              </div>
+              <span class="phase-f-opt">v5.3</span>
+            </div>
+            <span class="phase-f-tag">Model selector · Attachments</span>
+            <h3>Pick the model per chat</h3>
+            <p>
+              Choose Sarvam 105B or a Token Factory model for each chat (the list is fetched live). Attachments
+              open in a Markdown / text / image preview, and images route to a vision model — or to
+              <strong>Sarvam Document AI</strong> when its toggle is on.
             </p>
           </article>
         </div>
@@ -560,11 +601,12 @@
       <div class="container">
         <div class="section-head-split reveal">
           <div>
-            <span class="eyebrow">App Screens</span>
+            <span class="eyebrow">App Screens · archived v3.7</span>
             <h2>Real captures from the Android app.</h2>
           </div>
           <p>
-            Status and navigation bars cropped out. Filter by flow or tap any screenshot to inspect it full-size.
+            The v3.7 screenshot set, kept as an archive. Status and navigation bars cropped out. Filter by flow or
+            tap any screenshot to inspect it full-size.
           </p>
         </div>
 
@@ -881,7 +923,7 @@
       </div>
       <div class="footer-bottom">
         <span>Built with Kotlin, Jetpack Compose &amp; Sarvam AI.</span>
-        <span>Open-source preview (v3.7) · Privacy first</span>
+        <span>Open-source preview (v5.3) · Privacy first</span>
       </div>
       <div class="motion-credits">
         Motion stack inspired by
