@@ -106,6 +106,7 @@ class ChatRepository(
         status: MessageStatus = MessageStatus.COMPLETE,
         reasoning: String? = null,
         toolCalls: List<ToolCallRecord> = emptyList(),
+        attachment: MessageAttachment? = null,
     ): ChatMessage {
         val now = clock()
         val messageId = idGenerator()
@@ -117,6 +118,10 @@ class ChatRepository(
             createdAt = now,
             status = status.name,
             reasoning = reasoning?.takeIf { it.isNotBlank() },
+            attachmentId = attachment?.id,
+            attachmentTitle = attachment?.title,
+            attachmentMimeType = attachment?.mimeType,
+            attachmentLocalPath = attachment?.localPath,
         )
         dao.insertMessage(entity)
 
@@ -217,6 +222,16 @@ class ChatRepository(
         reasoning = message.reasoning,
         translatedText = message.translatedText,
         translatedLanguage = message.translatedLanguage,
+        attachment = if (!message.attachmentId.isNullOrBlank() && !message.attachmentTitle.isNullOrBlank()) {
+            MessageAttachment(
+                id = message.attachmentId,
+                title = message.attachmentTitle,
+                mimeType = message.attachmentMimeType.orEmpty().ifBlank { "application/octet-stream" },
+                localPath = message.attachmentLocalPath,
+            )
+        } else {
+            null
+        },
         toolCalls = toolCalls
             .sortedBy { it.orderIndex }
             .map { tc ->

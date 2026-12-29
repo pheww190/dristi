@@ -8,9 +8,12 @@ import androidx.lifecycle.viewModelScope
 import com.dristi.app.core.error.AppError
 import com.dristi.app.core.error.toUserMessage
 import com.dristi.app.data.chat.ChatMessage
+import com.dristi.app.data.chat.ChatModelCatalog
+import com.dristi.app.data.chat.ChatModelOption
 import com.dristi.app.data.chat.ChatRepository
 import com.dristi.app.data.chat.Conversation
 import com.dristi.app.data.chat.ConversationVoiceSettingsEntity
+import com.dristi.app.data.chat.MessageAttachment
 import com.dristi.app.data.chat.MessageStatus
 import com.dristi.app.data.chat.Role
 import com.dristi.app.data.chat.ToolCallRecord
@@ -76,9 +79,22 @@ data class ChatUiState(
     val chatNotes: List<NoteEntity> = emptyList(),
     val globalVoiceSettings: VoiceSettings = VoiceSettings(),
     val chatVoiceOverride: ConversationVoiceSettingsEntity? = null,
+    val defaultModel: String = SettingsRepository.DEFAULT_MODEL,
+    val pendingChatModelOverride: String? = null,
+    val availableModels: List<ChatModelOption> = ChatModelCatalog.CURATED_MODELS,
+    val isLoadingModels: Boolean = false,
 ) {
     val effectiveVoiceSettings: VoiceSettings
         get() = VoiceSettingsResolver.merge(globalVoiceSettings, chatVoiceOverride)
+
+    val activeModel: String
+        get() = chatVoiceOverride?.chatModel?.takeIf { it.isNotBlank() }
+            ?: pendingChatModelOverride?.takeIf { it.isNotBlank() }
+            ?: defaultModel
+
+    val isModelOverridden: Boolean
+        get() = !chatVoiceOverride?.chatModel.isNullOrBlank() ||
+            !pendingChatModelOverride.isNullOrBlank()
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -124,6 +140,21 @@ class ChatViewModel(
         viewModelScope.launch {
             settingsRepository.voiceSettings.collectLatest { voice ->
                 _uiState.update { it.copy(globalVoiceSettings = voice) }
+            }
+        }
+
+        viewModelScope.launch {
+            settingsRepository.model.collectLatest { configuredModel ->
+                val clean = configuredModel.trim().ifEmpty { SettingsRepository.DEFAULT_MODEL }
+                _uiState.update { state ->
+                    state.copy(
+                        defaultModel = clean,
+                        availableModels = ChatModelCatalog.mergeOptions(
+                            defaultModelId = clean,
+                            remoteIds = state.availableModels.map { it.id },
+                        ),
+                    )
+                }
             }
         }
 
@@ -354,6 +385,43 @@ class ChatViewModel(
         }
     }
 
+    fun selectChatModel(modelId: String?) {
+        val cleaned = modelId?.trim()?.takeIf { it.isNotEmpty() }
+        val normalized = if (cleaned == null || cleaned == _uiState.value.defaultModel) null else cleaned
+        val convId = activeConversationId.value
+        if (convId == null) {
+            _uiState.update { it.copy(pendingChatModelOverride = normalized) }
+            return
+        }
+        viewModelScope.launch {
+            chatRepository.updateVoiceSettings(convId) { current ->
+                current.copy(chatModel = normalized)
+            }
+        }
+    }
+
+    fun refreshAvailableModels() {
+        if (_uiState.value.isLoadingModels) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingModels = true) }
+            val api = runCatching { settingsRepository.apiSettings.first() }.getOrNull()
+            val remote = if (api != null && api.apiKey.isNotBlank()) {
+                ChatModelCatalog.fetchRemoteModelIds(api.endpointUrl, api.apiKey)
+            } else {
+                emptyList()
+            }
+            _uiState.update { state ->
+                state.copy(
+                    isLoadingModels = false,
+                    availableModels = ChatModelCatalog.mergeOptions(
+                        defaultModelId = state.defaultModel,
+                        remoteIds = remote,
+                    ),
+                )
+            }
+        }
+    }
+
     fun startNewChat() {
         sendJob?.cancel()
         speakPlaybackController?.stop()
@@ -366,6 +434,8 @@ class ChatViewModel(
                 input = "",
                 isSending = false,
                 replyToMessage = null,
+                attachedDocument = null,
+                pendingChatModelOverride = null,
                 error = null,
                 pendingReasoning = null,
                 pendingToolCalls = emptyList(),
@@ -386,6 +456,8 @@ class ChatViewModel(
                 title = match?.title ?: ChatRepository.DEFAULT_TITLE,
                 isSending = false,
                 replyToMessage = null,
+                attachedDocument = null,
+                pendingChatModelOverride = null,
                 error = null,
                 pendingReasoning = null,
                 pendingToolCalls = emptyList(),
@@ -462,8 +534,18 @@ class ChatViewModel(
             _uiState.update { it.copy(isAttachingDocument = true, dictationError = null) }
             val conversationId = activeConversationId.value ?: run {
                 val created = chatRepository.createConversation()
+                val pendingModel = _uiState.value.pendingChatModelOverride
+                if (!pendingModel.isNullOrBlank()) {
+                    chatRepository.updateVoiceSettings(created.id) { it.copy(chatModel = pendingModel) }
+                }
                 activeConversationId.value = created.id
-                _uiState.update { it.copy(conversationId = created.id, title = created.title) }
+                _uiState.update {
+                    it.copy(
+                        conversationId = created.id,
+                        title = created.title,
+                        pendingChatModelOverride = null,
+                    )
+                }
                 created.id
             }
             val result = withContext(Dispatchers.IO) {
@@ -517,9 +599,19 @@ class ChatViewModel(
 
     fun sendMessage() {
         val text = _uiState.value.input.trim()
-        if (text.isEmpty() || _uiState.value.isSending) return
+        val attachedDoc = _uiState.value.attachedDocument
+        if ((text.isEmpty() && attachedDoc == null) || _uiState.value.isSending) return
         val replyTarget = _uiState.value.replyToMessage
-        val outgoingText = formatMessageWithReply(replyTarget, text)
+        val displayUserText = text.ifEmpty { "Please inspect the attached file." }
+        val outgoingText = formatMessageWithReply(replyTarget, displayUserText)
+        val attachment = attachedDoc?.let {
+            MessageAttachment(
+                id = it.id,
+                title = it.title,
+                mimeType = it.mimeType,
+                localPath = it.localPath,
+            )
+        }
 
         sendJob?.cancel()
         sendJob = viewModelScope.launch {
@@ -527,6 +619,7 @@ class ChatViewModel(
                 it.copy(
                     input = "",
                     replyToMessage = null,
+                    attachedDocument = null,
                     isSending = true,
                     error = null,
                     pendingReasoning = null,
@@ -537,8 +630,18 @@ class ChatViewModel(
 
             val conversationId = activeConversationId.value ?: run {
                 val created = chatRepository.createConversation()
+                val pendingModel = _uiState.value.pendingChatModelOverride
+                if (!pendingModel.isNullOrBlank()) {
+                    chatRepository.updateVoiceSettings(created.id) { it.copy(chatModel = pendingModel) }
+                }
                 activeConversationId.value = created.id
-                _uiState.update { it.copy(conversationId = created.id, title = created.title) }
+                _uiState.update {
+                    it.copy(
+                        conversationId = created.id,
+                        title = created.title,
+                        pendingChatModelOverride = null,
+                    )
+                }
                 created.id
             }
 
@@ -547,9 +650,14 @@ class ChatViewModel(
                 role = Role.USER,
                 content = outgoingText,
                 status = MessageStatus.COMPLETE,
+                attachment = attachment,
             )
 
-            runCompletion(conversationId = conversationId, replacingMessageId = null)
+            runCompletion(
+                conversationId = conversationId,
+                replacingMessageId = null,
+                overrideAttachedDoc = attachedDoc,
+            )
         }
     }
 
@@ -568,15 +676,30 @@ class ChatViewModel(
                     activeToolName = null,
                 )
             }
-            runCompletion(conversationId = conversationId, replacingMessageId = failedMessageId)
+            runCompletion(
+                conversationId = conversationId,
+                replacingMessageId = failedMessageId,
+                overrideAttachedDoc = null,
+            )
         }
     }
 
-    private suspend fun runCompletion(conversationId: String, replacingMessageId: String?) {
+    private suspend fun runCompletion(
+        conversationId: String,
+        replacingMessageId: String?,
+        overrideAttachedDoc: DocumentEntity?,
+    ) {
         val rawHistory = chatRepository.getMessagesOnce(conversationId)
             .filter { it.status != MessageStatus.ERROR && it.id != replacingMessageId }
 
-        val attachedDoc = _uiState.value.attachedDocument
+        val attachedDoc = overrideAttachedDoc ?: run {
+            val lastUserAttachmentId = rawHistory.lastOrNull { it.role == Role.USER }?.attachment?.id
+            if (!lastUserAttachmentId.isNullOrBlank() && documentRepository != null) {
+                withContext(Dispatchers.IO) { documentRepository.getById(lastUserAttachmentId) }
+            } else {
+                null
+            }
+        }
         val docMarkdown = attachedDoc?.markdown?.takeIf { it.isNotBlank() }?.take(MAX_DOC_CONTEXT_CHARS)
         val history = if (attachedDoc != null && docMarkdown != null && rawHistory.isNotEmpty()) {
             val lastIdx = rawHistory.indexOfLast { it.role == Role.USER }

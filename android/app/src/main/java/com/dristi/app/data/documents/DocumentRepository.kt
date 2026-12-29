@@ -356,6 +356,42 @@ class DocumentRepository(
             error = "Missing file path",
         ).also { dao.update(it) }
 
+        val lowerTitle = entity.title.lowercase()
+        val lowerMime = entity.mimeType.lowercase()
+        val isLocalTextFile = lowerMime.contains("markdown") ||
+            lowerMime == "text/plain" ||
+            lowerTitle.endsWith(".md") ||
+            lowerTitle.endsWith(".markdown") ||
+            lowerTitle.endsWith(".txt") ||
+            lowerTitle.endsWith(".log")
+        if (isLocalTextFile) {
+            val content = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+            return if (content != null) {
+                val done = entity.copy(
+                    status = DocumentStatus.DONE.name,
+                    markdown = content,
+                    outputFormat = if (lowerTitle.endsWith(".md") || lowerTitle.endsWith(".markdown") || lowerMime.contains("markdown")) {
+                        DocumentParseFormat.MD.wireValue
+                    } else {
+                        entity.outputFormat
+                    },
+                    pageCount = 1,
+                    error = null,
+                    updatedAt = clock(),
+                )
+                dao.update(done)
+                done
+            } else {
+                val failed = entity.copy(
+                    status = DocumentStatus.FAILED.name,
+                    error = "Unable to read text file",
+                    updatedAt = clock(),
+                )
+                dao.update(failed)
+                failed
+            }
+        }
+
         val apiKey = apiKeyProvider().trim()
         val submitRes = api.submitParseJob(
             apiKey = apiKey,

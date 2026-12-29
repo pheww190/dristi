@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MessageToolCallEntity::class,
         ConversationVoiceSettingsEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class ChatDatabase : RoomDatabase() {
@@ -79,9 +79,19 @@ abstract class ChatDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE conversation_voice_settings ADD COLUMN chatModel TEXT")
+                db.execSQL("ALTER TABLE messages ADD COLUMN attachmentId TEXT")
+                db.execSQL("ALTER TABLE messages ADD COLUMN attachmentTitle TEXT")
+                db.execSQL("ALTER TABLE messages ADD COLUMN attachmentMimeType TEXT")
+                db.execSQL("ALTER TABLE messages ADD COLUMN attachmentLocalPath TEXT")
+            }
+        }
+
         fun create(context: Context): ChatDatabase =
             Room.databaseBuilder(context.applicationContext, ChatDatabase::class.java, DB_NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }

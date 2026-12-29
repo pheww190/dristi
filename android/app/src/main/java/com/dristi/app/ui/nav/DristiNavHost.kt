@@ -251,6 +251,11 @@ fun DristiNavHost(
                 onSetChatVoiceModel = viewModel::setChatVoiceModel,
                 onSetChatVoiceSpeaker = viewModel::setChatVoiceSpeaker,
                 onResetChatVoiceSettings = viewModel::resetChatVoiceSettings,
+                onSelectChatModel = viewModel::selectChatModel,
+                onRefreshModels = viewModel::refreshAvailableModels,
+                attachmentTextFallbackLoader = { docId ->
+                    container.documentRepository.getById(docId)?.markdown
+                },
                 onTranslateMessage = viewModel::translateMessage,
             )
         }
