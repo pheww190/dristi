@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.dristi.app.core.log.Log
+import com.dristi.app.data.vision.VisionModel
 import com.dristi.app.data.voice.SarvamVoiceConfig
 import com.dristi.app.data.voice.SttMode
 import com.dristi.app.data.voice.VoiceOutputMode
@@ -51,6 +52,8 @@ data class VoiceSettings(
     val cropMode: LivelyCropMode = LivelyCropMode.USER_DRIVEN,
     val livelyLiveTextEnabled: Boolean = true,
     val livelyVideoEnabled: Boolean = false,
+    val livelyLivePerceptionEnabled: Boolean = true,
+    val livelyVisionModel: String = VisionModel.GEMMA4.modelId,
     val mayuraDisplayText: Boolean = true,
     val clonedVoiceId: String = "",
 )
@@ -98,6 +101,8 @@ class SettingsRepository(
     private val keyCropMode = stringPreferencesKey("lively_crop_mode")
     private val keyLivelyLiveText = booleanPreferencesKey("lively_live_text_enabled")
     private val keyLivelyVideo = booleanPreferencesKey("lively_video_enabled")
+    private val keyLivelyLivePerception = booleanPreferencesKey("lively_live_perception_enabled")
+    private val keyLivelyVisionModel = stringPreferencesKey("lively_vision_model")
     private val keyPrismRouterEnabled = booleanPreferencesKey("prism_router_enabled")
     private val keyMayuraDisplayText = booleanPreferencesKey("mayura_display_text")
     private val keyClonedVoiceId = stringPreferencesKey("cloned_voice_id")
@@ -201,6 +206,10 @@ class SettingsRepository(
             ?.let { raw -> runCatching { LivelyCropMode.valueOf(raw) }.getOrNull() }
             ?: LivelyCropMode.USER_DRIVEN
         val savedSttMode = SttMode.parse(prefs[keySttMode])
+        val savedLanguageLocked = prefs[keyLanguageLocked] ?: !(prefs[keyAutoDetectLang] ?: true)
+        val savedVisionModel = prefs[keyLivelyVisionModel]
+            ?.let { id -> VisionModel.entries.firstOrNull { it.modelId == id }?.modelId }
+            ?: VisionModel.GEMMA4.modelId
         VoiceSettings(
             voiceModel = prefs[keyVoiceModel]?.takeIf { it.isNotBlank() }
                 ?: SarvamVoiceConfig.VOICE_LLM_MODEL,
@@ -209,8 +218,8 @@ class SettingsRepository(
             ttsSpeaker = savedSpeaker,
             languageCode = prefs[keyLanguageCode]?.takeIf { it in SUPPORTED_LANGUAGE_CODES }
                 ?: DEFAULT_LANGUAGE,
-            autoDetectLanguage = prefs[keyAutoDetectLang] ?: true,
-            languageLocked = prefs[keyLanguageLocked] ?: false,
+            autoDetectLanguage = !savedLanguageLocked,
+            languageLocked = savedLanguageLocked,
             outputMode = savedOutputMode,
             sttMode = savedSttMode,
             ttsPace = (prefs[keyTtsPace] ?: SarvamVoiceConfig.DEFAULT_TTS_PACE)
@@ -229,6 +238,8 @@ class SettingsRepository(
             cropMode = savedCropMode,
             livelyLiveTextEnabled = prefs[keyLivelyLiveText] ?: true,
             livelyVideoEnabled = prefs[keyLivelyVideo] ?: false,
+            livelyLivePerceptionEnabled = prefs[keyLivelyLivePerception] ?: true,
+            livelyVisionModel = savedVisionModel,
             mayuraDisplayText = prefs[keyMayuraDisplayText] ?: true,
             clonedVoiceId = prefs[keyClonedVoiceId].orEmpty(),
         )
@@ -317,9 +328,7 @@ class SettingsRepository(
     suspend fun setAutoDetectLanguage(enabled: Boolean) {
         context.settingsDataStore.edit { prefs ->
             prefs[keyAutoDetectLang] = enabled
-            if (enabled) {
-                prefs[keyLanguageLocked] = false
-            }
+            prefs[keyLanguageLocked] = !enabled
         }
     }
 
@@ -431,6 +440,20 @@ class SettingsRepository(
     suspend fun setLivelyVideoEnabled(enabled: Boolean) {
         context.settingsDataStore.edit { prefs ->
             prefs[keyLivelyVideo] = enabled
+        }
+    }
+
+    suspend fun setLivelyLivePerceptionEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[keyLivelyLivePerception] = enabled
+        }
+    }
+
+    suspend fun setLivelyVisionModel(modelId: String) {
+        val valid = VisionModel.entries.firstOrNull { it.modelId == modelId }?.modelId
+            ?: VisionModel.GEMMA4.modelId
+        context.settingsDataStore.edit { prefs ->
+            prefs[keyLivelyVisionModel] = valid
         }
     }
 

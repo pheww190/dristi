@@ -251,6 +251,9 @@ class LivelyViewModel(
                         liveTextEnabled = effective.livelyLiveTextEnabled,
                         videoEnabled = nextVideo,
                         mediaMode = nextMode,
+                        livePerceptionEnabled = effective.livelyLivePerceptionEnabled,
+                        visionModel = VisionModel.entries.firstOrNull { it.modelId == effective.livelyVisionModel }
+                            ?: VisionModel.GEMMA4,
                         ttsModel = effective.ttsModel,
                         ttsSpeaker = effective.ttsSpeaker,
                         clonedVoiceId = effective.clonedVoiceId,
@@ -623,6 +626,9 @@ class LivelyViewModel(
 
     fun selectVisionModel(model: VisionModel) {
         _uiState.update { it.copy(visionModel = model, visionError = null) }
+        viewModelScope.launch {
+            settingsRepository.setLivelyVisionModel(model.modelId)
+        }
     }
 
     fun onVisionPromptChange(value: String) {
@@ -645,6 +651,9 @@ class LivelyViewModel(
         }
         _uiState.update { it.copy(livePerceptionEnabled = next) }
         voiceSessionManager.refreshSystemPrompt()
+        viewModelScope.launch {
+            settingsRepository.setLivelyLivePerceptionEnabled(next)
+        }
     }
 
     fun toggleMicMute() {
