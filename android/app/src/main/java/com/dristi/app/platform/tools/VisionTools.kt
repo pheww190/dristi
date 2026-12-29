@@ -27,9 +27,9 @@ class SeeTool(
 ) : Tool {
     override val name: String = "see"
     override val description: String =
-        "Look at the active live camera feed (fresh frame every call), live screen share, or selected photo " +
-            "to answer a specific question about what is visible NOW. Use mode='read' when you need verbatim " +
-            "text (for example before calling translate_text). Never describe the whole screen unless the user asks."
+        "Call whenever the user asks about the view — no confirmation needed. Captures a fresh frame from the " +
+            "active camera feed, live screen share, or selected photo to answer what is visible NOW. Use mode='read' " +
+            "when you need verbatim text (for example before calling translate_text). Never describe the whole screen unless the user asks."
     override val params: JsonObject = JsonSchema.objectSchema(
         properties = mapOf(
             "question" to JsonSchema.stringProp("The specific question to answer about the visible view"),
