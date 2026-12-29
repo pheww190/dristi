@@ -55,6 +55,56 @@ object MarkdownParser {
     private val hrRegex = Regex("^\\s*(?:---+|\\*\\*\\*+|___+)\\s*$")
     private val fenceRegex = Regex("^\\s*```\\s*([a-zA-Z0-9_+#.-]*)\\s*$")
 
+    private const val BLOCK_CACHE_SIZE = 128
+    private const val INLINE_CACHE_SIZE = 512
+
+    private val blockCache = object : LinkedHashMap<String, List<MarkdownBlock>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<MarkdownBlock>>?): Boolean =
+            size > BLOCK_CACHE_SIZE
+    }
+
+    private data class InlineCacheKey(
+        val text: String,
+        val inlineCodeBg: ULong,
+        val linkColor: ULong,
+    )
+
+    private val inlineCache = object : LinkedHashMap<InlineCacheKey, AnnotatedString>(128, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<InlineCacheKey, AnnotatedString>?): Boolean =
+            size > INLINE_CACHE_SIZE
+    }
+
+    fun parseCached(markdown: String): List<MarkdownBlock> {
+        synchronized(blockCache) {
+            blockCache[markdown]?.let { return it }
+        }
+        val parsed = parse(markdown)
+        synchronized(blockCache) {
+            blockCache[markdown] = parsed
+        }
+        return parsed
+    }
+
+    internal fun parseInlineCached(
+        text: String,
+        inlineCodeBackground: Color,
+        linkColor: Color,
+    ): AnnotatedString {
+        val key = InlineCacheKey(text, inlineCodeBackground.value, linkColor.value)
+        synchronized(inlineCache) {
+            inlineCache[key]?.let { return it }
+        }
+        val parsed = parseInlineMarkdown(
+            text = text,
+            inlineCodeBackground = inlineCodeBackground,
+            linkColor = linkColor,
+        )
+        synchronized(inlineCache) {
+            inlineCache[key] = parsed
+        }
+        return parsed
+    }
+
     fun parse(markdown: String): List<MarkdownBlock> {
         val lines = markdown.replace("\r\n", "\n").replace('\r', '\n').split('\n')
         val blocks = mutableListOf<MarkdownBlock>()
@@ -161,7 +211,7 @@ fun MarkdownText(
     modifier: Modifier = Modifier,
     baseStyle: TextStyle = MaterialTheme.typography.bodyLarge,
 ) {
-    val blocks = remember(markdown) { MarkdownParser.parse(markdown) }
+    val blocks = remember(markdown) { MarkdownParser.parseCached(markdown) }
     val codeBackground = MaterialTheme.colorScheme.surfaceContainerLow
     val codeBlockText = MaterialTheme.colorScheme.onSurface
     val inlineCodeBackground = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
@@ -319,7 +369,7 @@ private fun rememberInlineMarkdown(
     inlineCodeBackground: Color,
     linkColor: Color,
 ): AnnotatedString = remember(text, inlineCodeBackground, linkColor) {
-    parseInlineMarkdown(
+    MarkdownParser.parseInlineCached(
         text = text,
         inlineCodeBackground = inlineCodeBackground,
         linkColor = linkColor,

@@ -33,7 +33,9 @@ data class VisionMemoryEntry(
  *
  * Pure Kotlin / JVM-safe so vision tools and routing tests run without Android runtime.
  */
-class VisionContextHolder {
+class VisionContextHolder(
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
     private val _source = MutableStateFlow(VisualSource.NONE)
     val source: StateFlow<VisualSource> = _source.asStateFlow()
 
@@ -50,13 +52,18 @@ class VisionContextHolder {
     private val _liveSceneSummary = MutableStateFlow<String?>(null)
     val liveSceneSummary: StateFlow<String?> = _liveSceneSummary.asStateFlow()
 
+    @Volatile
+    private var liveSceneUpdatedAtMs: Long = 0L
+
     private val lock = Any()
     private val recentTurns = ArrayDeque<String>()
 
     fun updateSource(source: VisualSource) {
+        val previous = _source.value
         _source.value = source
-        if (source == VisualSource.NONE) {
+        if (source == VisualSource.NONE || source != previous) {
             _liveSceneSummary.value = null
+            liveSceneUpdatedAtMs = 0L
         }
     }
 
@@ -64,9 +71,28 @@ class VisionContextHolder {
         _model.value = model
     }
 
-    fun updateLiveScene(summary: String?) {
+    fun updateLiveScene(summary: String?, nowMs: Long = clock()) {
         val cleaned = summary?.trim()?.take(MAX_SCENE_SUMMARY_CHARS)?.takeIf { it.isNotEmpty() }
         _liveSceneSummary.value = cleaned
+        liveSceneUpdatedAtMs = if (cleaned != null) nowMs else 0L
+    }
+
+    /**
+     * M5: Returns the passive scene summary only if it is still within [maxAgeMs];
+     * otherwise clears the stale note and returns `null`.
+     */
+    fun freshLiveSceneSummary(
+        nowMs: Long = clock(),
+        maxAgeMs: Long = LIVE_SCENE_MAX_AGE_MS,
+    ): String? {
+        val current = _liveSceneSummary.value ?: return null
+        val updatedAt = liveSceneUpdatedAtMs
+        if (updatedAt <= 0L || (nowMs - updatedAt) > maxAgeMs) {
+            _liveSceneSummary.value = null
+            liveSceneUpdatedAtMs = 0L
+            return null
+        }
+        return current
     }
 
     fun registerFrameProvider(provider: (suspend () -> CapturedVisualFrame?)?) {
@@ -119,12 +145,14 @@ class VisionContextHolder {
     fun clear() {
         _source.value = VisualSource.NONE
         _liveSceneSummary.value = null
+        liveSceneUpdatedAtMs = 0L
         frameProvider = null
         lastVisionEntry = null
         synchronized(lock) { recentTurns.clear() }
     }
 
     companion object {
+        const val LIVE_SCENE_MAX_AGE_MS = 15_000L
         private const val MAX_RECENT_TURNS = 6
         private const val MAX_TURN_CHARS = 240
         private const val MAX_SCENE_SUMMARY_CHARS = 180

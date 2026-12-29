@@ -27,6 +27,8 @@ import androidx.compose.animation.slideOutVertically
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -47,6 +49,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,6 +61,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -69,13 +73,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -134,6 +139,10 @@ private val LivelyGlassBorder = Color(0x40FF9E57)
 private val LivelyAccentOrange = Color(0xFFFF6B1A)
 private val LivelyLiveActive = Color(0xFFD93829)
 private val LivelyAmberGlow = Color(0xFFFFB066)
+private val LivelyPopupSurface = Color(0xF51A0D07)
+private val LivelyPopupBorder = Color(0x55FF9E57)
+private val LivelySheetSurface = Color(0xFF1A0E08)
+private val LivelySheetCard = Color(0xFF28160D)
 
 /**
  * K5: Full-screen Gemini Live-inspired interface for Lively.
@@ -161,6 +170,7 @@ fun LivelyScreen(
     onVisionPromptChange: (String) -> Unit = {},
     onAskVisionNow: () -> Unit = {},
     onClearVisionError: () -> Unit = {},
+    onClearPhotoUsedNotice: () -> Unit = {},
     onToggleLivePerception: () -> Unit = {},
     onToggleMicMute: () -> Unit = {},
     onToggleSpeakerMute: () -> Unit = {},
@@ -185,6 +195,7 @@ fun LivelyScreen(
     val hasVisualSource = uiState.mediaMode != LivelyMediaMode.VOICE
     var showVoicePickerSheet by remember { mutableStateOf(false) }
     var showLanguageSheet by remember { mutableStateOf(false) }
+    var showSourcePickerMenu by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
@@ -232,10 +243,8 @@ fun LivelyScreen(
         if (isActive) onStopSession() else ensureMicAndStart()
     }
 
-    val handleToggleCamera: () -> Unit = {
-        if (uiState.mediaMode == LivelyMediaMode.CAMERA) {
-            onSelectMediaMode(LivelyMediaMode.VOICE)
-        } else {
+    val handleSelectCameraSource: () -> Unit = {
+        if (uiState.mediaMode != LivelyMediaMode.CAMERA) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.CAMERA,
@@ -248,10 +257,8 @@ fun LivelyScreen(
         }
     }
 
-    val handleToggleScreen: () -> Unit = {
-        if (uiState.mediaMode == LivelyMediaMode.SCREEN) {
-            onSelectMediaMode(LivelyMediaMode.VOICE)
-        } else {
+    val handleSelectScreenSource: () -> Unit = {
+        if (uiState.mediaMode != LivelyMediaMode.SCREEN) {
             val mgr = context.getSystemService(MediaProjectionManager::class.java)
             if (mgr != null) {
                 screenCaptureLauncher.launch(mgr.createScreenCaptureIntent())
@@ -261,7 +268,7 @@ fun LivelyScreen(
 
     val handleEndAndExit: () -> Unit = {
         if (isActive) onStopSession()
-        if (uiState.mediaMode != LivelyMediaMode.VOICE && uiState.mediaMode != LivelyMediaMode.SCREEN) {
+        if (uiState.mediaMode != LivelyMediaMode.VOICE) {
             onSelectMediaMode(LivelyMediaMode.VOICE)
         }
         onBackClick()
@@ -504,50 +511,208 @@ fun LivelyScreen(
                     )
                 }
 
-                // Compact source indicator / quick camera-photo-screen switch pill
-                Surface(
-                    shape = RoundedCornerShape(DristiRadii.Pill),
-                    color = LivelyGlassSurface,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(DristiRadii.Pill))
-                        .border(0.5.dp, LivelyGlassBorder, RoundedCornerShape(DristiRadii.Pill))
-                        .clickable(role = Role.Button) {
-                            if (uiState.mediaMode == LivelyMediaMode.PHOTO) {
-                                onSelectMediaMode(LivelyMediaMode.VOICE)
-                            } else {
-                                handleToggleCamera()
-                            }
-                        },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                // Top-left pill = single source indicator + source picker (Voice / Camera / Screen / Photo)
+                val sourceLabel = when (uiState.mediaMode) {
+                    LivelyMediaMode.CAMERA -> "Camera"
+                    LivelyMediaMode.SCREEN -> "Screen"
+                    LivelyMediaMode.PHOTO -> "Photo"
+                    LivelyMediaMode.VOICE -> "Voice"
+                }
+                val popupItemColors = MenuDefaults.itemColors(
+                    textColor = Color.White,
+                    leadingIconColor = Color.White.copy(alpha = 0.85f),
+                    trailingIconColor = LivelyAccentOrange,
+                )
+                Box {
+                    Surface(
+                        shape = RoundedCornerShape(DristiRadii.Pill),
+                        color = LivelyGlassSurface,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(DristiRadii.Pill))
+                            .border(0.5.dp, LivelyGlassBorder, RoundedCornerShape(DristiRadii.Pill))
+                            .clickable(role = Role.Button) { showSourcePickerMenu = true }
+                            .semantics { contentDescription = "Visual source: $sourceLabel. Tap to switch" },
                     ) {
-                        Icon(
-                            painter = painterResource(
-                                when (uiState.mediaMode) {
-                                    LivelyMediaMode.CAMERA -> R.drawable.ic_videocam
-                                    LivelyMediaMode.SCREEN -> R.drawable.ic_live
-                                    LivelyMediaMode.PHOTO -> R.drawable.ic_photo
-                                    LivelyMediaMode.VOICE -> R.drawable.ic_mic
-                                },
-                            ),
-                            contentDescription = null,
-                            tint = if (hasVisualSource) LivelyAmberGlow else Color.White.copy(alpha = 0.90f),
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Text(
-                            text = when (uiState.mediaMode) {
-                                LivelyMediaMode.CAMERA -> "Cam"
-                                LivelyMediaMode.SCREEN -> "Screen"
-                                LivelyMediaMode.PHOTO -> "Photo"
-                                LivelyMediaMode.VOICE -> "Voice"
+                        Row(
+                            modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            val sourceTint = if (hasVisualSource) LivelyAmberGlow else Color.White.copy(alpha = 0.90f)
+                            when (uiState.mediaMode) {
+                                LivelyMediaMode.SCREEN -> ScreenShareGlyph(
+                                    tint = sourceTint,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                LivelyMediaMode.CAMERA -> Icon(
+                                    painter = painterResource(R.drawable.ic_videocam),
+                                    contentDescription = null,
+                                    tint = sourceTint,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                LivelyMediaMode.PHOTO -> Icon(
+                                    painter = painterResource(R.drawable.ic_photo),
+                                    contentDescription = null,
+                                    tint = sourceTint,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                LivelyMediaMode.VOICE -> Icon(
+                                    painter = painterResource(R.drawable.ic_mic),
+                                    contentDescription = null,
+                                    tint = sourceTint,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                            Text(
+                                text = sourceLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            Icon(
+                                imageVector = Icons.Outlined.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.72f),
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = showSourcePickerMenu,
+                        onDismissRequest = { showSourcePickerMenu = false },
+                        shape = RoundedCornerShape(18.dp),
+                        containerColor = LivelyPopupSurface,
+                        border = BorderStroke(0.5.dp, LivelyPopupBorder),
+                        modifier = Modifier.widthIn(min = 188.dp),
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Voice",
+                                    fontWeight = if (uiState.mediaMode == LivelyMediaMode.VOICE) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (uiState.mediaMode == LivelyMediaMode.VOICE) LivelyAmberGlow else Color.White,
+                                )
                             },
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color.White,
-                            maxLines = 1,
-                            softWrap = false,
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_mic),
+                                    contentDescription = null,
+                                    tint = if (uiState.mediaMode == LivelyMediaMode.VOICE) LivelyAmberGlow else Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            trailingIcon = {
+                                if (uiState.mediaMode == LivelyMediaMode.VOICE) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Check,
+                                        contentDescription = "Selected",
+                                        tint = LivelyAccentOrange,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            },
+                            colors = popupItemColors,
+                            onClick = {
+                                showSourcePickerMenu = false
+                                onSelectMediaMode(LivelyMediaMode.VOICE)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Camera",
+                                    fontWeight = if (uiState.mediaMode == LivelyMediaMode.CAMERA) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (uiState.mediaMode == LivelyMediaMode.CAMERA) LivelyAmberGlow else Color.White,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_videocam),
+                                    contentDescription = null,
+                                    tint = if (uiState.mediaMode == LivelyMediaMode.CAMERA) LivelyAmberGlow else Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            trailingIcon = {
+                                if (uiState.mediaMode == LivelyMediaMode.CAMERA) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Check,
+                                        contentDescription = "Selected",
+                                        tint = LivelyAccentOrange,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            },
+                            colors = popupItemColors,
+                            onClick = {
+                                showSourcePickerMenu = false
+                                handleSelectCameraSource()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Screen",
+                                    fontWeight = if (uiState.mediaMode == LivelyMediaMode.SCREEN) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (uiState.mediaMode == LivelyMediaMode.SCREEN) LivelyAmberGlow else Color.White,
+                                )
+                            },
+                            leadingIcon = {
+                                ScreenShareGlyph(
+                                    tint = if (uiState.mediaMode == LivelyMediaMode.SCREEN) LivelyAmberGlow else Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            trailingIcon = {
+                                if (uiState.mediaMode == LivelyMediaMode.SCREEN) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Check,
+                                        contentDescription = "Selected",
+                                        tint = LivelyAccentOrange,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            },
+                            colors = popupItemColors,
+                            onClick = {
+                                showSourcePickerMenu = false
+                                handleSelectScreenSource()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Photo",
+                                    fontWeight = if (uiState.mediaMode == LivelyMediaMode.PHOTO) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (uiState.mediaMode == LivelyMediaMode.PHOTO) LivelyAmberGlow else Color.White,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_photo),
+                                    contentDescription = null,
+                                    tint = if (uiState.mediaMode == LivelyMediaMode.PHOTO) LivelyAmberGlow else Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            trailingIcon = {
+                                if (uiState.mediaMode == LivelyMediaMode.PHOTO) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Check,
+                                        contentDescription = "Selected",
+                                        tint = LivelyAccentOrange,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            },
+                            colors = popupItemColors,
+                            onClick = {
+                                showSourcePickerMenu = false
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                )
+                            },
                         )
                     }
                 }
@@ -636,85 +801,178 @@ fun LivelyScreen(
                             modifier = Modifier.size(20.dp),
                         )
                     }
+                    val overflowColors = MenuDefaults.itemColors(
+                        textColor = Color.White,
+                        leadingIconColor = Color.White.copy(alpha = 0.85f),
+                        trailingIconColor = LivelyAccentOrange,
+                    )
+                    val isLiveVisual = uiState.mediaMode == LivelyMediaMode.CAMERA ||
+                        uiState.mediaMode == LivelyMediaMode.SCREEN
                     DropdownMenu(
                         expanded = showOverflowMenu,
                         onDismissRequest = { showOverflowMenu = false },
+                        shape = RoundedCornerShape(18.dp),
+                        containerColor = LivelyPopupSurface,
+                        border = BorderStroke(0.5.dp, LivelyPopupBorder),
+                        modifier = Modifier.widthIn(min = 244.dp),
                     ) {
-                        DropdownMenuItem(
-                            text = { Text("Change voice (${SarvamVoiceConfig.modelDisplayName(uiState.activeTtsModel)})") },
-                            onClick = {
-                                showOverflowMenu = false
-                                showVoicePickerSheet = true
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    if (uiState.livePerceptionEnabled) "Live auto-look: ON" else "Live auto-look: OFF",
-                                )
-                            },
-                            onClick = {
-                                showOverflowMenu = false
-                                onToggleLivePerception()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(if (uiState.liveTextEnabled) "Hide live captions" else "Show live captions")
-                            },
-                            onClick = {
-                                showOverflowMenu = false
-                                onToggleLiveText()
-                            },
-                        )
                         if (uiState.mediaMode == LivelyMediaMode.CAMERA) {
                             DropdownMenuItem(
-                                text = { Text("Flip camera") },
+                                text = { Text("Flip camera", color = Color.White) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_camera),
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                colors = overflowColors,
                                 onClick = {
                                     showOverflowMenu = false
                                     onFlipCamera()
                                 },
                             )
                         }
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    if (uiState.mediaMode == LivelyMediaMode.SCREEN) "Stop screen share" else "Share screen",
-                                )
-                            },
-                            onClick = {
-                                showOverflowMenu = false
-                                handleToggleScreen()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Pick photo") },
-                            onClick = {
-                                showOverflowMenu = false
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
-                            },
-                        )
+                        if (isLiveVisual) {
+                            DropdownMenuItem(
+                                text = { Text("Live auto-look", color = Color.White) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(
+                                            if (uiState.livePerceptionEnabled) R.drawable.ic_visibility else R.drawable.ic_visibility_off,
+                                        ),
+                                        contentDescription = null,
+                                        tint = if (uiState.livePerceptionEnabled) LivelyAmberGlow else Color.White.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                trailingIcon = {
+                                    Surface(
+                                        shape = RoundedCornerShape(DristiRadii.Pill),
+                                        color = if (uiState.livePerceptionEnabled) {
+                                            LivelyAccentOrange.copy(alpha = 0.28f)
+                                        } else {
+                                            Color.White.copy(alpha = 0.12f)
+                                        },
+                                        border = BorderStroke(
+                                            0.5.dp,
+                                            if (uiState.livePerceptionEnabled) {
+                                                LivelyAccentOrange.copy(alpha = 0.72f)
+                                            } else {
+                                                Color.White.copy(alpha = 0.22f)
+                                            },
+                                        ),
+                                    ) {
+                                        Text(
+                                            text = if (uiState.livePerceptionEnabled) "ON" else "OFF",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = if (uiState.livePerceptionEnabled) LivelyAmberGlow else Color.White.copy(alpha = 0.70f),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                },
+                                colors = overflowColors,
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onToggleLivePerception()
+                                },
+                            )
+                        }
                         if (hasVisualSource) {
-                            HorizontalDivider()
+                            if (isLiveVisual) {
+                                HorizontalDivider(
+                                    color = LivelyPopupBorder.copy(alpha = 0.35f),
+                                    modifier = Modifier.padding(vertical = 4.dp),
+                                )
+                            }
+                            Text(
+                                text = "VISION MODEL",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color.White.copy(alpha = 0.50f),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            )
                             VisionModel.entries.forEach { option ->
+                                val selected = uiState.visionModel == option
                                 DropdownMenuItem(
                                     text = {
-                                        Text(
-                                            text = "${if (uiState.visionModel == option) "✓ " else ""}${option.label} · ${option.subtitle}",
-                                        )
+                                        Column {
+                                            Text(
+                                                text = option.label,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (selected) LivelyAmberGlow else Color.White,
+                                            )
+                                            Text(
+                                                text = option.subtitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White.copy(alpha = 0.60f),
+                                            )
+                                        }
                                     },
+                                    trailingIcon = {
+                                        if (selected) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Check,
+                                                contentDescription = "Selected",
+                                                tint = LivelyAccentOrange,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    },
+                                    colors = overflowColors,
                                     onClick = {
                                         showOverflowMenu = false
                                         onSelectVisionModel(option)
                                     },
                                 )
                             }
+                            HorizontalDivider(
+                                color = LivelyPopupBorder.copy(alpha = 0.45f),
+                                modifier = Modifier.padding(vertical = 4.dp),
+                            )
                         }
-                        HorizontalDivider()
                         DropdownMenuItem(
-                            text = { Text("Lively settings") },
+                            text = {
+                                Column {
+                                    Text(
+                                        text = "Voice",
+                                        color = Color.White,
+                                        maxLines = 1,
+                                    )
+                                    Text(
+                                        text = SarvamVoiceConfig.modelDisplayName(uiState.activeTtsModel),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = LivelyAmberGlow.copy(alpha = 0.90f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_record_voice_over),
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            colors = overflowColors,
+                            onClick = {
+                                showOverflowMenu = false
+                                showVoicePickerSheet = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Lively settings", color = Color.White) },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_tune),
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            colors = overflowColors,
                             onClick = {
                                 showOverflowMenu = false
                                 onOpenSettings()
@@ -763,6 +1021,28 @@ fun LivelyScreen(
                     message = uiState.visionError,
                     onClick = onClearVisionError,
                 )
+            }
+            if (uiState.photoUsedNotice) {
+                LaunchedEffect(uiState.photoUsedNotice) {
+                    delay(3_000L)
+                    onClearPhotoUsedNotice()
+                }
+                Surface(
+                    shape = RoundedCornerShape(DristiRadii.Pill),
+                    color = LivelyGlassSurface,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .clip(RoundedCornerShape(DristiRadii.Pill))
+                        .border(0.5.dp, LivelyAmberGlow.copy(alpha = 0.55f), RoundedCornerShape(DristiRadii.Pill))
+                        .clickable { onClearPhotoUsedNotice() },
+                ) {
+                    Text(
+                        text = "Photo used",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                        color = LivelyAmberGlow,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
             }
         }
 
@@ -886,168 +1166,108 @@ fun LivelyScreen(
                 }
             }
 
-            // Expandable (+) overlay: quick attach pills (Photo, Screen, Flip) + translucent Text input
+            // Expandable (+) text composer (clean glass field + send button; no duplicate source chips)
             AnimatedVisibility(
                 visible = uiState.showTextInput,
                 enter = fadeIn(tween(150)) + slideInVertically { it / 3 },
                 exit = fadeOut(tween(120)) + slideOutVertically { it / 3 },
             ) {
-                Column(
+                val isProcessingTurn = uiState.voice.state == VoiceSessionState.PROCESSING || uiState.isAnalyzingView
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        LivelyQuickChip(
-                            label = "Photo",
-                            selected = uiState.mediaMode == LivelyMediaMode.PHOTO,
-                            onClick = {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
-                            },
-                        )
-                        LivelyQuickChip(
-                            label = if (uiState.mediaMode == LivelyMediaMode.SCREEN) "Stop screen" else "Screen",
-                            selected = uiState.mediaMode == LivelyMediaMode.SCREEN,
-                            onClick = handleToggleScreen,
-                        )
-                        if (uiState.mediaMode == LivelyMediaMode.CAMERA) {
-                            LivelyQuickChip(
-                                label = "Flip",
-                                selected = false,
-                                onClick = onFlipCamera,
+                    OutlinedTextField(
+                        value = uiState.visionPrompt,
+                        onValueChange = onVisionPromptChange,
+                        placeholder = {
+                            Text(
+                                text = if (hasVisualSource) "Ask about this view…" else "Type a message…",
+                                color = Color.White.copy(alpha = 0.55f),
+                                maxLines = 1,
                             )
-                        }
-                        if (hasVisualSource) {
-                            LivelyQuickChip(
-                                label = uiState.visionModel.label,
-                                selected = true,
-                                onClick = {
-                                    val next = if (uiState.visionModel == VisionModel.GEMMA4) {
-                                        VisionModel.GLM5_FLASH
-                                    } else {
-                                        VisionModel.GEMMA4
-                                    }
-                                    onSelectVisionModel(next)
-                                },
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { onAskVisionNow() }),
+                        shape = RoundedCornerShape(DristiRadii.Pill),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = LivelyGlassSurface,
+                            unfocusedContainerColor = LivelyGlassSurface,
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedBorderColor = LivelyAccentOrange.copy(alpha = 0.88f),
+                            unfocusedBorderColor = LivelyGlassBorder,
+                            cursorColor = LivelyAccentOrange,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (!isProcessingTurn && uiState.visionPrompt.isNotBlank()) LivelyAccentOrange
+                                else LivelyGlassSurface,
                             )
-                        }
-                    }
-
-                    val isProcessingTurn = uiState.voice.state == VoiceSessionState.PROCESSING || uiState.isAnalyzingView
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedTextField(
-                            value = uiState.visionPrompt,
-                            onValueChange = onVisionPromptChange,
-                            placeholder = {
-                                Text(
-                                    text = if (hasVisualSource) "Ask about this view…" else "Type a message…",
-                                    color = Color.White.copy(alpha = 0.55f),
-                                    maxLines = 1,
-                                )
+                            .clickable(enabled = !isProcessingTurn && uiState.visionPrompt.isNotBlank()) {
+                                onAskVisionNow()
                             },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                            keyboardActions = KeyboardActions(onSend = { onAskVisionNow() }),
-                            shape = RoundedCornerShape(DristiRadii.Pill),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = LivelyGlassSurface,
-                                unfocusedContainerColor = LivelyGlassSurface,
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
-                                focusedBorderColor = LivelyAccentOrange.copy(alpha = 0.88f),
-                                unfocusedBorderColor = LivelyGlassBorder,
-                                cursorColor = LivelyAccentOrange,
-                            ),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (!isProcessingTurn && uiState.visionPrompt.isNotBlank()) LivelyAccentOrange
-                                    else LivelyGlassSurface,
-                                )
-                                .clickable(enabled = !isProcessingTurn && uiState.visionPrompt.isNotBlank()) {
-                                    onAskVisionNow()
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (isProcessingTurn) {
-                                CircularProgressIndicator(
-                                    strokeWidth = 2.dp,
-                                    color = Color.White,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            } else {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_arrow_up),
-                                    contentDescription = "Send message",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isProcessingTurn) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                color = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_arrow_up),
+                                contentDescription = "Send message",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     }
                 }
             }
 
-            // Bottom control row: (+) text/attach · (Camera) · [Wide Live pill] · (Mic) · (X)
+            // Bottom control row:
+            // Idle:   (+) / (⌄) text · [ Live ] · (CC) captions
+            // Active: (+) / (⌄) text · [ Stop ] · (Mic) mute · (X) end everything & exit
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = if (isActive) Arrangement.SpaceBetween else Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
             ) {
-                // (+) Text / Attach
+                // (+) / (⌄) Toggle text composer (never shows a second X)
                 GlassCircleButton(
                     size = 50.dp,
-                    contentDescription = "Text or attach",
+                    contentDescription = if (uiState.showTextInput) "Collapse message box" else "Type a message",
                     highlighted = uiState.showTextInput,
                     highlightColor = Color.White.copy(alpha = 0.25f),
                     onClick = onToggleTextInput,
                 ) {
                     Icon(
-                        imageVector = if (uiState.showTextInput) Icons.Outlined.Close else Icons.Outlined.Add,
+                        imageVector = if (uiState.showTextInput) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.Add,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
 
-                // Camera toggle
-                GlassCircleButton(
-                    size = 50.dp,
-                    contentDescription = if (uiState.mediaMode == LivelyMediaMode.CAMERA) "Turn off camera" else "Turn on camera",
-                    highlighted = uiState.mediaMode == LivelyMediaMode.CAMERA,
-                    highlightColor = Color.White,
-                    onClick = handleToggleCamera,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_videocam),
-                        contentDescription = null,
-                        tint = if (uiState.mediaMode == LivelyMediaMode.CAMERA) Color(0xFF1A0D05) else Color.White,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-
-                // Wide Live pill (Start / Pause live voice session)
+                // Wide Live / Stop pill
                 val pillCd = stringResource(if (isActive) R.string.cd_lively_stop else R.string.cd_lively_start)
                 Surface(
                     shape = RoundedCornerShape(DristiRadii.Pill),
                     color = if (isActive) LivelyLiveActive else LivelyAccentOrange,
                     modifier = Modifier
                         .height(54.dp)
-                        .width(124.dp)
+                        .width(if (isActive) 128.dp else 140.dp)
                         .clip(RoundedCornerShape(DristiRadii.Pill))
                         .clickable(role = Role.Button, onClick = handleStartStop)
                         .semantics { contentDescription = pillCd },
@@ -1073,38 +1293,67 @@ fun LivelyScreen(
                     }
                 }
 
-                // Mic mute / start
-                GlassCircleButton(
-                    size = 50.dp,
-                    contentDescription = if (uiState.voice.isMicMuted) "Unmute microphone" else "Mute microphone",
-                    highlighted = uiState.voice.isMicMuted,
-                    highlightColor = LivelyLiveActive.copy(alpha = 0.85f),
-                    onClick = {
-                        if (isActive) onToggleMicMute() else ensureMicAndStart()
-                    },
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_mic),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
+                if (!isActive) {
+                    // (CC) Captions toggle when idle
+                    GlassCircleButton(
+                        size = 50.dp,
+                        contentDescription = if (uiState.liveTextEnabled) "Hide live captions" else "Show live captions",
+                        highlighted = uiState.liveTextEnabled,
+                        highlightColor = LivelyAccentOrange.copy(alpha = 0.34f),
+                        onClick = onToggleLiveText,
+                    ) {
+                        Text(
+                            text = "CC",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = if (uiState.liveTextEnabled) LivelyAmberGlow else Color.White.copy(alpha = 0.65f),
+                            maxLines = 1,
+                        )
+                    }
+                } else {
+                    // (Mic) Mute / unmute only during an active session
+                    GlassCircleButton(
+                        size = 50.dp,
+                        contentDescription = if (uiState.voice.isMicMuted) "Unmute microphone" else "Mute microphone",
+                        highlighted = uiState.voice.isMicMuted,
+                        highlightColor = LivelyLiveActive.copy(alpha = 0.85f),
+                        onClick = onToggleMicMute,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_mic),
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            if (uiState.voice.isMicMuted) {
+                                Canvas(modifier = Modifier.size(22.dp)) {
+                                    drawLine(
+                                        color = Color.White,
+                                        start = Offset(size.width * 0.16f, size.height * 0.16f),
+                                        end = Offset(size.width * 0.84f, size.height * 0.84f),
+                                        strokeWidth = size.width * 0.095f,
+                                        cap = StrokeCap.Round,
+                                    )
+                                }
+                            }
+                        }
+                    }
 
-                // (X) End session & exit
-                GlassCircleButton(
-                    size = 50.dp,
-                    contentDescription = "End session",
-                    highlighted = true,
-                    highlightColor = Color(0xCC2E1F16),
-                    onClick = handleEndAndExit,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp),
-                    )
+                    // (X) Stop everything (including Screen Share) & exit
+                    GlassCircleButton(
+                        size = 50.dp,
+                        contentDescription = "End session",
+                        highlighted = true,
+                        highlightColor = Color(0xCC2E1F16),
+                        onClick = handleEndAndExit,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
             }
         }
@@ -1118,7 +1367,8 @@ fun LivelyScreen(
                 showVoicePickerSheet = false
             },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = LivelySheetSurface,
+            contentColor = Color.White,
         ) {
             LivelyVoicePickerSheetContent(
                 ttsModel = uiState.activeTtsModel,
@@ -1143,7 +1393,8 @@ fun LivelyScreen(
         ModalBottomSheet(
             onDismissRequest = { showLanguageSheet = false },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = LivelySheetSurface,
+            contentColor = Color.White,
         ) {
             LivelyLanguageSheetContent(
                 selectedLanguageCode = uiState.activeLanguageCode,
@@ -1156,10 +1407,6 @@ fun LivelyScreen(
                 onSelectLanguage = { code ->
                     onSelectLanguage(code, uiState.activeLanguageLocked)
                     showLanguageSheet = false
-                },
-                onOpenSettings = {
-                    showLanguageSheet = false
-                    onOpenSettings()
                 },
             )
         }
@@ -1189,26 +1436,53 @@ private fun GlassCircleButton(
     }
 }
 
+/**
+ * Minimal display/screen glyph so Screen mode doesn't reuse the voice waveform icon.
+ */
 @Composable
-private fun LivelyQuickChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
+private fun ScreenShareGlyph(
+    tint: Color,
+    modifier: Modifier = Modifier,
 ) {
-    Surface(
-        shape = RoundedCornerShape(DristiRadii.Pill),
-        color = if (selected) LivelyAccentOrange.copy(alpha = 0.88f) else LivelyGlassSurface,
-        modifier = Modifier
-            .clip(RoundedCornerShape(DristiRadii.Pill))
-            .border(0.5.dp, LivelyGlassBorder, RoundedCornerShape(DristiRadii.Pill))
-            .clickable(role = Role.Button, onClick = onClick),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-            color = Color.White,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-            maxLines = 1,
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = w * 0.085f
+        // Monitor frame
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.10f, h * 0.16f),
+            size = Size(w * 0.80f, h * 0.54f),
+            cornerRadius = CornerRadius(w * 0.10f, w * 0.10f),
+            style = Stroke(width = stroke),
+        )
+        // Stand base
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.34f, h * 0.84f),
+            end = Offset(w * 0.66f, h * 0.84f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.50f, h * 0.70f),
+            end = Offset(w * 0.50f, h * 0.84f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        // Up arrow inside screen indicating share
+        val arrow = Path().apply {
+            moveTo(w * 0.50f, h * 0.31f)
+            lineTo(w * 0.50f, h * 0.56f)
+            moveTo(w * 0.38f, h * 0.42f)
+            lineTo(w * 0.50f, h * 0.30f)
+            lineTo(w * 0.62f, h * 0.42f)
+        }
+        drawPath(
+            path = arrow,
+            color = tint,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
     }
 }
@@ -1548,12 +1822,12 @@ private fun LivelyVoicePickerSheetContent(
             Text(
                 text = stringResource(R.string.lively_voice_picker_title),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = Color.White,
             )
             Text(
                 text = SarvamVoiceConfig.modelDisplayName(ttsModel),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = LivelyAmberGlow,
             )
         }
 
@@ -1561,7 +1835,7 @@ private fun LivelyVoicePickerSheetContent(
             Text(
                 text = previewError,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                color = Color(0xFFFF8A80),
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
@@ -1579,11 +1853,11 @@ private fun LivelyVoicePickerSheetContent(
                 val isPlaying = option.id == playingSpeakerId
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
+                    color = if (isSelected) LivelyAccentOrange.copy(alpha = 0.22f) else LivelySheetCard,
+                    border = BorderStroke(
+                        0.5.dp,
+                        if (isSelected) LivelyAccentOrange.copy(alpha = 0.72f) else LivelyPopupBorder.copy(alpha = 0.30f),
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
@@ -1602,14 +1876,14 @@ private fun LivelyVoicePickerSheetContent(
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                 ),
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = if (isSelected) LivelyAmberGlow else Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = "${option.gender} · ${SarvamVoiceConfig.languageDisplayName(option.languageHint)}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = Color.White.copy(alpha = 0.62f),
                                 maxLines = 1,
                             )
                         }
@@ -1617,7 +1891,7 @@ private fun LivelyVoicePickerSheetContent(
                             Icon(
                                 imageVector = Icons.Outlined.Check,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = LivelyAccentOrange,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -1630,18 +1904,19 @@ private fun LivelyVoicePickerSheetContent(
                             when {
                                 isLoading -> CircularProgressIndicator(
                                     strokeWidth = 2.dp,
+                                    color = LivelyAmberGlow,
                                     modifier = Modifier.size(18.dp),
                                 )
                                 isPlaying -> Icon(
                                     imageVector = Icons.Outlined.Close,
                                     contentDescription = stringResource(R.string.lively_voice_stop_preview),
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = LivelyAmberGlow,
                                     modifier = Modifier.size(18.dp),
                                 )
                                 else -> Icon(
                                     imageVector = Icons.Outlined.PlayArrow,
                                     contentDescription = stringResource(R.string.lively_voice_preview),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = Color.White.copy(alpha = 0.72f),
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
@@ -1660,7 +1935,6 @@ private fun LivelyLanguageSheetContent(
     onToggleLock: (Boolean) -> Unit,
     onSelectAuto: () -> Unit,
     onSelectLanguage: (String) -> Unit,
-    onOpenSettings: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -1670,26 +1944,17 @@ private fun LivelyLanguageSheetContent(
             .padding(bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = stringResource(R.string.lively_lang_sheet_title),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            TextButton(onClick = onOpenSettings) {
-                Text(stringResource(R.string.lively_lang_open_settings))
-            }
-        }
+        Text(
+            text = stringResource(R.string.lively_lang_sheet_title),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = Color.White,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+        )
 
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = LivelySheetCard,
+            border = BorderStroke(0.5.dp, LivelyPopupBorder.copy(alpha = 0.30f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -1702,7 +1967,7 @@ private fun LivelyLanguageSheetContent(
                 Icon(
                     imageVector = Icons.Outlined.Lock,
                     contentDescription = null,
-                    tint = if (languageLocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (languageLocked) LivelyAmberGlow else Color.White.copy(alpha = 0.65f),
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(modifier = Modifier.width(12.dp))
@@ -1710,28 +1975,35 @@ private fun LivelyLanguageSheetContent(
                     Text(
                         text = stringResource(R.string.lively_lang_lock_toggle),
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = Color.White,
                     )
                     Text(
                         text = stringResource(R.string.lively_lang_lock_toggle_desc),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Color.White.copy(alpha = 0.62f),
                     )
                 }
                 Switch(
                     checked = languageLocked,
                     onCheckedChange = onToggleLock,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = LivelyAccentOrange,
+                        uncheckedThumbColor = Color.White.copy(alpha = 0.78f),
+                        uncheckedTrackColor = Color.White.copy(alpha = 0.14f),
+                        uncheckedBorderColor = LivelyPopupBorder.copy(alpha = 0.4f),
+                    ),
                 )
             }
         }
 
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = if (!languageLocked) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            },
+            color = if (!languageLocked) LivelyAccentOrange.copy(alpha = 0.22f) else LivelySheetCard,
+            border = BorderStroke(
+                0.5.dp,
+                if (!languageLocked) LivelyAccentOrange.copy(alpha = 0.72f) else LivelyPopupBorder.copy(alpha = 0.30f),
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
@@ -1747,26 +2019,26 @@ private fun LivelyLanguageSheetContent(
                     Text(
                         text = stringResource(R.string.lively_lang_auto_detect),
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = if (!languageLocked) LivelyAmberGlow else Color.White,
                     )
                     Text(
                         text = stringResource(R.string.lively_lang_auto_detect_desc),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Color.White.copy(alpha = 0.62f),
                     )
                 }
                 if (!languageLocked) {
                     Icon(
                         imageVector = Icons.Outlined.Check,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = LivelyAccentOrange,
                         modifier = Modifier.size(18.dp),
                     )
                 }
             }
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(color = LivelyPopupBorder.copy(alpha = 0.35f))
 
         Column(
             modifier = Modifier
@@ -1779,11 +2051,11 @@ private fun LivelyLanguageSheetContent(
                 val isSelected = selectedLanguageCode.equals(info.code, ignoreCase = true)
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
+                    color = if (isSelected) LivelyAccentOrange.copy(alpha = 0.22f) else LivelySheetCard,
+                    border = BorderStroke(
+                        0.5.dp,
+                        if (isSelected) LivelyAccentOrange.copy(alpha = 0.72f) else LivelyPopupBorder.copy(alpha = 0.30f),
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
@@ -1801,19 +2073,19 @@ private fun LivelyLanguageSheetContent(
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                 ),
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = if (isSelected) LivelyAmberGlow else Color.White,
                             )
                             Text(
                                 text = "${info.englishName} · ${info.code}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = Color.White.copy(alpha = 0.62f),
                             )
                         }
                         if (isSelected) {
                             Icon(
                                 imageVector = Icons.Outlined.Check,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = LivelyAccentOrange,
                                 modifier = Modifier.size(18.dp),
                             )
                         }

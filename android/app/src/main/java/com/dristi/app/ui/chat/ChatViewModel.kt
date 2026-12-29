@@ -7,10 +7,16 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.dristi.app.core.error.AppError
 import com.dristi.app.core.error.toUserMessage
+import com.dristi.app.data.chat.AttachmentRouteDecision
+import com.dristi.app.data.chat.AttachmentRouteMode
+import com.dristi.app.data.chat.AttachmentRouter
 import com.dristi.app.data.chat.ChatMessage
+import com.dristi.app.data.chat.ChatModelCatalog
+import com.dristi.app.data.chat.ChatModelOption
 import com.dristi.app.data.chat.ChatRepository
 import com.dristi.app.data.chat.Conversation
 import com.dristi.app.data.chat.ConversationVoiceSettingsEntity
+import com.dristi.app.data.chat.MessageAttachment
 import com.dristi.app.data.chat.MessageStatus
 import com.dristi.app.data.chat.Role
 import com.dristi.app.data.chat.ToolCallRecord
@@ -69,6 +75,7 @@ data class ChatUiState(
     val micPermissionDeniedBanner: Boolean = false,
     val attachedDocument: DocumentEntity? = null,
     val isAttachingDocument: Boolean = false,
+    val attachmentRouteMode: AttachmentRouteMode = AttachmentRouteMode.AUTO,
     val chatDocuments: List<DocumentEntity> = emptyList(),
     val chatScheduledTasks: List<ScheduledTaskEntity> = emptyList(),
     val chatOfflineTasks: List<OfflineTaskEntity> = emptyList(),
@@ -76,9 +83,39 @@ data class ChatUiState(
     val chatNotes: List<NoteEntity> = emptyList(),
     val globalVoiceSettings: VoiceSettings = VoiceSettings(),
     val chatVoiceOverride: ConversationVoiceSettingsEntity? = null,
+    val defaultModel: String = SettingsRepository.DEFAULT_MODEL,
+    val pendingChatModelOverride: String? = null,
+    val availableModels: List<ChatModelOption> = ChatModelCatalog.CURATED_MODELS,
+    val isLoadingModels: Boolean = false,
 ) {
     val effectiveVoiceSettings: VoiceSettings
         get() = VoiceSettingsResolver.merge(globalVoiceSettings, chatVoiceOverride)
+
+    val activeModel: String
+        get() = chatVoiceOverride?.chatModel?.takeIf { it.isNotBlank() }
+            ?: pendingChatModelOverride?.takeIf { it.isNotBlank() }
+            ?: defaultModel
+
+    val isModelOverridden: Boolean
+        get() = !chatVoiceOverride?.chatModel.isNullOrBlank() ||
+            !pendingChatModelOverride.isNullOrBlank()
+
+    val activeModelSupportsVision: Boolean
+        get() = ChatModelCatalog.supportsVision(activeModel)
+
+    val activeAttachmentRouteDecision: AttachmentRouteDecision?
+        get() {
+            val doc = attachedDocument ?: return null
+            val alreadyParsed = !doc.markdown.isNullOrBlank()
+            return AttachmentRouter.resolve(
+                title = doc.title,
+                mimeType = doc.mimeType,
+                modelSupportsVision = activeModelSupportsVision,
+                routeMode = attachmentRouteMode,
+                alreadyParsedWithDocAi = alreadyParsed,
+                promptText = input,
+            )
+        }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -124,6 +161,21 @@ class ChatViewModel(
         viewModelScope.launch {
             settingsRepository.voiceSettings.collectLatest { voice ->
                 _uiState.update { it.copy(globalVoiceSettings = voice) }
+            }
+        }
+
+        viewModelScope.launch {
+            settingsRepository.model.collectLatest { configuredModel ->
+                val clean = configuredModel.trim().ifEmpty { SettingsRepository.DEFAULT_MODEL }
+                _uiState.update { state ->
+                    state.copy(
+                        defaultModel = clean,
+                        availableModels = ChatModelCatalog.mergeOptions(
+                            defaultModelId = clean,
+                            remoteIds = state.availableModels.map { it.id },
+                        ),
+                    )
+                }
             }
         }
 
@@ -354,6 +406,43 @@ class ChatViewModel(
         }
     }
 
+    fun selectChatModel(modelId: String?) {
+        val cleaned = modelId?.trim()?.takeIf { it.isNotEmpty() }
+        val normalized = if (cleaned == null || cleaned == _uiState.value.defaultModel) null else cleaned
+        val convId = activeConversationId.value
+        if (convId == null) {
+            _uiState.update { it.copy(pendingChatModelOverride = normalized) }
+            return
+        }
+        viewModelScope.launch {
+            chatRepository.updateVoiceSettings(convId) { current ->
+                current.copy(chatModel = normalized)
+            }
+        }
+    }
+
+    fun refreshAvailableModels() {
+        if (_uiState.value.isLoadingModels) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingModels = true) }
+            val api = runCatching { settingsRepository.apiSettings.first() }.getOrNull()
+            val remote = if (api != null && api.apiKey.isNotBlank()) {
+                ChatModelCatalog.fetchRemoteModelIds(api.endpointUrl, api.apiKey)
+            } else {
+                emptyList()
+            }
+            _uiState.update { state ->
+                state.copy(
+                    isLoadingModels = false,
+                    availableModels = ChatModelCatalog.mergeOptions(
+                        defaultModelId = state.defaultModel,
+                        remoteIds = remote,
+                    ),
+                )
+            }
+        }
+    }
+
     fun startNewChat() {
         sendJob?.cancel()
         speakPlaybackController?.stop()
@@ -366,6 +455,9 @@ class ChatViewModel(
                 input = "",
                 isSending = false,
                 replyToMessage = null,
+                attachedDocument = null,
+                attachmentRouteMode = AttachmentRouteMode.AUTO,
+                pendingChatModelOverride = null,
                 error = null,
                 pendingReasoning = null,
                 pendingToolCalls = emptyList(),
@@ -386,6 +478,9 @@ class ChatViewModel(
                 title = match?.title ?: ChatRepository.DEFAULT_TITLE,
                 isSending = false,
                 replyToMessage = null,
+                attachedDocument = null,
+                attachmentRouteMode = AttachmentRouteMode.AUTO,
+                pendingChatModelOverride = null,
                 error = null,
                 pendingReasoning = null,
                 pendingToolCalls = emptyList(),
@@ -445,37 +540,107 @@ class ChatViewModel(
         _uiState.update { it.copy(micPermissionDeniedBanner = false) }
     }
 
+    fun setAttachmentRouteMode(mode: AttachmentRouteMode) {
+        _uiState.update { it.copy(attachmentRouteMode = mode, dictationError = null) }
+    }
+
     fun attachDocumentById(id: String) {
         val repo = documentRepository ?: return
         viewModelScope.launch {
             val doc = withContext(Dispatchers.IO) { repo.getById(id) }
             if (doc != null) {
-                _uiState.update { it.copy(attachedDocument = doc, dictationError = null) }
+                val defaultMode = if (!doc.markdown.isNullOrBlank() && AttachmentRouter.isImage(doc.title, doc.mimeType)) {
+                    AttachmentRouteMode.DOCUMENT_AI
+                } else {
+                    AttachmentRouteMode.AUTO
+                }
+                _uiState.update {
+                    it.copy(
+                        attachedDocument = doc,
+                        attachmentRouteMode = defaultMode,
+                        dictationError = null,
+                    )
+                }
             }
         }
     }
 
-    fun attachDocumentFromUri(uri: Uri) {
+    fun attachDocumentFromUri(uri: Uri, forceDocumentAi: Boolean = false) {
         val repo = documentRepository ?: return
         val preprocessor = documentPreprocessor ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isAttachingDocument = true, dictationError = null) }
             val conversationId = activeConversationId.value ?: run {
                 val created = chatRepository.createConversation()
+                val pendingModel = _uiState.value.pendingChatModelOverride
+                if (!pendingModel.isNullOrBlank()) {
+                    chatRepository.updateVoiceSettings(created.id) { it.copy(chatModel = pendingModel) }
+                }
                 activeConversationId.value = created.id
-                _uiState.update { it.copy(conversationId = created.id, title = created.title) }
+                _uiState.update {
+                    it.copy(
+                        conversationId = created.id,
+                        title = created.title,
+                        pendingChatModelOverride = null,
+                    )
+                }
                 created.id
             }
+            val effectiveMode = if (forceDocumentAi) {
+                AttachmentRouteMode.DOCUMENT_AI
+            } else {
+                _uiState.value.attachmentRouteMode
+            }
+            val modelSupportsVision = _uiState.value.activeModelSupportsVision
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val prepared = preprocessor.prepareFromUri(uri)
-                    repo.ingestAndParse(
+                    val decision = AttachmentRouter.resolve(
                         title = prepared.title,
-                        file = prepared.file,
                         mimeType = prepared.mimeType,
-                        source = DocumentSource.PICKER,
-                        conversationId = conversationId,
+                        modelSupportsVision = modelSupportsVision,
+                        routeMode = effectiveMode,
+                        alreadyParsedWithDocAi = false,
+                        promptText = _uiState.value.input,
                     )
+                    when (decision) {
+                        AttachmentRouteDecision.SEND_DIRECT_VISION,
+                        AttachmentRouteDecision.NEEDS_VISION_OR_DOC_AI,
+                        -> repo.registerLocalDocument(
+                            title = prepared.title,
+                            file = prepared.file,
+                            mimeType = prepared.mimeType,
+                            source = DocumentSource.PICKER,
+                            conversationId = conversationId,
+                        )
+                        AttachmentRouteDecision.READ_LOCAL_TEXT -> repo.ingestAndParse(
+                            title = prepared.title,
+                            file = prepared.file,
+                            mimeType = prepared.mimeType,
+                            source = DocumentSource.PICKER,
+                            conversationId = conversationId,
+                        )
+                        AttachmentRouteDecision.PARSE_WITH_DOCUMENT_AI -> {
+                            if (forceDocumentAi && AttachmentRouter.isLocalText(prepared.title, prepared.mimeType)) {
+                                val registered = repo.registerLocalDocument(
+                                    title = prepared.title,
+                                    file = prepared.file,
+                                    mimeType = prepared.mimeType,
+                                    source = DocumentSource.PICKER,
+                                    conversationId = conversationId,
+                                )
+                                repo.parseWithDocumentAi(registered.id) ?: registered
+                            } else {
+                                repo.ingestAndParse(
+                                    title = prepared.title,
+                                    file = prepared.file,
+                                    mimeType = prepared.mimeType,
+                                    source = DocumentSource.PICKER,
+                                    conversationId = conversationId,
+                                )
+                            }
+                        }
+                    }
                 }
             }
             result.onSuccess { doc ->
@@ -488,7 +653,20 @@ class ChatViewModel(
                         )
                     }
                 } else {
-                    _uiState.update { it.copy(attachedDocument = doc, isAttachingDocument = false) }
+                    val resolvedMode = if (forceDocumentAi) {
+                        AttachmentRouteMode.DOCUMENT_AI
+                    } else if (!doc.markdown.isNullOrBlank() && AttachmentRouter.isImage(doc.title, doc.mimeType)) {
+                        AttachmentRouteMode.DOCUMENT_AI
+                    } else {
+                        _uiState.value.attachmentRouteMode
+                    }
+                    _uiState.update {
+                        it.copy(
+                            attachedDocument = doc,
+                            attachmentRouteMode = resolvedMode,
+                            isAttachingDocument = false,
+                        )
+                    }
                 }
             }.onFailure { err ->
                 _uiState.update {
@@ -501,8 +679,58 @@ class ChatViewModel(
         }
     }
 
+    /**
+     * Explicitly runs Sarvam Document AI on the currently attached file (for example,
+     * when the active model lacks vision or the user wants OCR/layout/markdown extraction).
+     */
+    fun parseAttachedWithDocumentAi() {
+        val doc = _uiState.value.attachedDocument ?: return
+        val repo = documentRepository ?: return
+        if (_uiState.value.isAttachingDocument) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isAttachingDocument = true,
+                    attachmentRouteMode = AttachmentRouteMode.DOCUMENT_AI,
+                    dictationError = null,
+                )
+            }
+            val parsed = withContext(Dispatchers.IO) { repo.parseWithDocumentAi(doc.id) }
+            if (parsed == null) {
+                _uiState.update {
+                    it.copy(
+                        isAttachingDocument = false,
+                        dictationError = "Attached file is no longer available",
+                    )
+                }
+            } else if (parsed.statusEnum() == DocumentStatus.FAILED) {
+                _uiState.update {
+                    it.copy(
+                        attachedDocument = doc,
+                        isAttachingDocument = false,
+                        attachmentRouteMode = AttachmentRouteMode.AUTO,
+                        dictationError = parsed.error ?: "Sarvam Document AI failed",
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        attachedDocument = parsed,
+                        attachmentRouteMode = AttachmentRouteMode.DOCUMENT_AI,
+                        isAttachingDocument = false,
+                    )
+                }
+            }
+        }
+    }
+
     fun clearAttachedDocument() {
-        _uiState.update { it.copy(attachedDocument = null) }
+        _uiState.update {
+            it.copy(
+                attachedDocument = null,
+                attachmentRouteMode = AttachmentRouteMode.AUTO,
+            )
+        }
     }
 
     fun deleteChatDocument(id: String) {
@@ -510,16 +738,53 @@ class ChatViewModel(
         viewModelScope.launch {
             withContext(Dispatchers.IO) { repo.deleteDocument(id) }
             if (_uiState.value.attachedDocument?.id == id) {
-                _uiState.update { it.copy(attachedDocument = null) }
+                _uiState.update {
+                    it.copy(
+                        attachedDocument = null,
+                        attachmentRouteMode = AttachmentRouteMode.AUTO,
+                    )
+                }
             }
         }
     }
 
     fun sendMessage() {
         val text = _uiState.value.input.trim()
-        if (text.isEmpty() || _uiState.value.isSending) return
+        val attachedDoc = _uiState.value.attachedDocument
+        val currentMode = _uiState.value.attachmentRouteMode
+        val modelSupportsVision = _uiState.value.activeModelSupportsVision
+        if ((text.isEmpty() && attachedDoc == null) || _uiState.value.isSending || _uiState.value.isAttachingDocument) return
+
+        val displayUserText = text.ifEmpty { "Please inspect the attached file." }
+        val decision = attachedDoc?.let {
+            AttachmentRouter.resolve(
+                title = it.title,
+                mimeType = it.mimeType,
+                modelSupportsVision = modelSupportsVision,
+                routeMode = currentMode,
+                alreadyParsedWithDocAi = !it.markdown.isNullOrBlank(),
+                promptText = displayUserText,
+            )
+        }
+        if (decision == AttachmentRouteDecision.NEEDS_VISION_OR_DOC_AI) {
+            _uiState.update {
+                it.copy(
+                    dictationError = "${it.activeModel} doesn't support images. Tap \"Use Doc AI\" or switch to a Vision model.",
+                )
+            }
+            return
+        }
+
         val replyTarget = _uiState.value.replyToMessage
-        val outgoingText = formatMessageWithReply(replyTarget, text)
+        val outgoingText = formatMessageWithReply(replyTarget, displayUserText)
+        val attachment = attachedDoc?.let {
+            MessageAttachment(
+                id = it.id,
+                title = it.title,
+                mimeType = it.mimeType,
+                localPath = it.localPath,
+            )
+        }
 
         sendJob?.cancel()
         sendJob = viewModelScope.launch {
@@ -527,8 +792,11 @@ class ChatViewModel(
                 it.copy(
                     input = "",
                     replyToMessage = null,
+                    attachedDocument = null,
+                    attachmentRouteMode = AttachmentRouteMode.AUTO,
                     isSending = true,
                     error = null,
+                    dictationError = null,
                     pendingReasoning = null,
                     pendingToolCalls = emptyList(),
                     activeToolName = null,
@@ -537,9 +805,44 @@ class ChatViewModel(
 
             val conversationId = activeConversationId.value ?: run {
                 val created = chatRepository.createConversation()
+                val pendingModel = _uiState.value.pendingChatModelOverride
+                if (!pendingModel.isNullOrBlank()) {
+                    chatRepository.updateVoiceSettings(created.id) { it.copy(chatModel = pendingModel) }
+                }
                 activeConversationId.value = created.id
-                _uiState.update { it.copy(conversationId = created.id, title = created.title) }
+                _uiState.update {
+                    it.copy(
+                        conversationId = created.id,
+                        title = created.title,
+                        pendingChatModelOverride = null,
+                    )
+                }
                 created.id
+            }
+
+            // If user explicitly asked for Document AI on an unparsed image/text file, parse it now.
+            val resolvedDoc = if (
+                attachedDoc != null &&
+                decision == AttachmentRouteDecision.PARSE_WITH_DOCUMENT_AI &&
+                attachedDoc.markdown.isNullOrBlank() &&
+                documentRepository != null
+            ) {
+                val parsed = withContext(Dispatchers.IO) { documentRepository.parseWithDocumentAi(attachedDoc.id) }
+                if (parsed == null || parsed.statusEnum() == DocumentStatus.FAILED) {
+                    _uiState.update {
+                        it.copy(
+                            isSending = false,
+                            attachedDocument = attachedDoc,
+                            input = text,
+                            attachmentRouteMode = currentMode,
+                            dictationError = parsed?.error ?: "Sarvam Document AI failed to parse attachment.",
+                        )
+                    }
+                    return@launch
+                }
+                parsed
+            } else {
+                attachedDoc
             }
 
             chatRepository.appendMessage(
@@ -547,9 +850,15 @@ class ChatViewModel(
                 role = Role.USER,
                 content = outgoingText,
                 status = MessageStatus.COMPLETE,
+                attachment = attachment,
             )
 
-            runCompletion(conversationId = conversationId, replacingMessageId = null)
+            runCompletion(
+                conversationId = conversationId,
+                replacingMessageId = null,
+                overrideAttachedDoc = resolvedDoc,
+                routeMode = currentMode,
+            )
         }
     }
 
@@ -568,31 +877,67 @@ class ChatViewModel(
                     activeToolName = null,
                 )
             }
-            runCompletion(conversationId = conversationId, replacingMessageId = failedMessageId)
+            runCompletion(
+                conversationId = conversationId,
+                replacingMessageId = failedMessageId,
+                overrideAttachedDoc = null,
+            )
         }
     }
 
-    private suspend fun runCompletion(conversationId: String, replacingMessageId: String?) {
+    private suspend fun runCompletion(
+        conversationId: String,
+        replacingMessageId: String?,
+        overrideAttachedDoc: DocumentEntity?,
+        routeMode: AttachmentRouteMode = AttachmentRouteMode.AUTO,
+    ) {
         val rawHistory = chatRepository.getMessagesOnce(conversationId)
             .filter { it.status != MessageStatus.ERROR && it.id != replacingMessageId }
 
-        val attachedDoc = _uiState.value.attachedDocument
+        val attachedDoc = overrideAttachedDoc ?: run {
+            val lastUserAttachmentId = rawHistory.lastOrNull { it.role == Role.USER }?.attachment?.id
+            if (!lastUserAttachmentId.isNullOrBlank() && documentRepository != null) {
+                withContext(Dispatchers.IO) { documentRepository.getById(lastUserAttachmentId) }
+            } else {
+                null
+            }
+        }
         val docMarkdown = attachedDoc?.markdown?.takeIf { it.isNotBlank() }?.take(MAX_DOC_CONTEXT_CHARS)
-        val history = if (attachedDoc != null && docMarkdown != null && rawHistory.isNotEmpty()) {
+        val isImageDoc = attachedDoc != null && AttachmentRouter.isImage(attachedDoc.title, attachedDoc.mimeType)
+        val useDirectVision = attachedDoc != null &&
+            isImageDoc &&
+            _uiState.value.activeModelSupportsVision &&
+            (docMarkdown == null || routeMode == AttachmentRouteMode.DIRECT_VISION)
+
+        val history = if (attachedDoc != null && rawHistory.isNotEmpty()) {
             val lastIdx = rawHistory.indexOfLast { it.role == Role.USER }
             if (lastIdx >= 0) {
                 val target = rawHistory[lastIdx]
-                val augmented = buildString {
-                    append("[Attached document: ")
-                    append(attachedDoc.title)
-                    append("]\n")
-                    append(docMarkdown)
-                    append("\n\n---\nUser question:\n")
-                    append(target.text)
+                val updated = if (useDirectVision) {
+                    val dataUrl = attachedDoc.localPath?.let { path ->
+                        withContext(Dispatchers.IO) {
+                            AttachmentRouter.encodeImageFileToDataUrl(java.io.File(path), attachedDoc.mimeType)
+                        }
+                    }
+                    if (!dataUrl.isNullOrBlank()) {
+                        target.copy(imageDataUrls = listOf(dataUrl))
+                    } else {
+                        target
+                    }
+                } else if (docMarkdown != null) {
+                    val augmented = buildString {
+                        append("[Attached document: ")
+                        append(attachedDoc.title)
+                        append("]\n")
+                        append(docMarkdown)
+                        append("\n\n---\nUser question:\n")
+                        append(target.text)
+                    }
+                    target.copy(text = augmented)
+                } else {
+                    target
                 }
-                rawHistory.toMutableList().apply {
-                    this[lastIdx] = target.copy(text = augmented)
-                }
+                rawHistory.toMutableList().apply { this[lastIdx] = updated }
             } else {
                 rawHistory
             }

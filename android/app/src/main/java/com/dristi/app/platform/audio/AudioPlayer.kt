@@ -8,13 +8,15 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
+import android.os.Process
 import com.dristi.app.core.error.AppError
 import com.dristi.app.core.log.Log
 import com.dristi.app.data.voice.SarvamVoiceConfig
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -37,6 +39,16 @@ interface AudioPlaybackController {
     ): AudioPlaybackResult
 
     /**
+     * Plays a queued PCM utterance without interrupting any preceding track via `stopImmediately()`.
+     * Defaults to [playPcm] for test fakes and controllers without separate queue handling.
+     */
+    suspend fun playPcmQueued(
+        pcmBytes: ByteArray,
+        sampleRate: Int = SarvamVoiceConfig.TTS_SAMPLE_RATE,
+        onInterrupted: () -> Unit = {},
+    ): AudioPlaybackResult = playPcm(pcmBytes, sampleRate, onInterrupted)
+
+    /**
      * Switches audio routing to `MODE_IN_COMMUNICATION` so Android's AcousticEchoCanceler (AEC)
      * uses the active TTS playback stream as its echo reference during full-duplex barge-in.
      */
@@ -50,6 +62,8 @@ interface AudioPlaybackController {
         sampleRate: Int = SarvamVoiceConfig.TTS_SAMPLE_RATE,
         onInterrupted: () -> Unit = {},
     ): StreamingAudioSink? = null
+
+    fun resetStopFlag() {}
 
     fun stopImmediately()
 }
@@ -69,6 +83,7 @@ class PcmPlaybackStream internal constructor(
     private val sampleRate: Int,
     private val stopFlag: AtomicBoolean,
     private val onRelease: () -> Unit,
+    private val runOnAudioThread: ((() -> Unit) -> Unit)? = null,
 ) : StreamingAudioSink {
     private val released = AtomicBoolean(false)
     private val totalBytesWritten = AtomicLong(0L)
@@ -77,13 +92,24 @@ class PcmPlaybackStream internal constructor(
         if (stopFlag.get() || released.get() || pcmChunk.isEmpty()) return 0
         var offset = 0
         val step = 4096
-        while (offset < pcmChunk.size && !stopFlag.get() && !released.get()) {
-            val count = minOf(step, pcmChunk.size - offset)
-            val written = track.write(pcmChunk, offset, count, AudioTrack.WRITE_BLOCKING)
-            if (written < 0) return written
-            if (written == 0) break
-            offset += written
-            totalBytesWritten.addAndGet(written.toLong())
+        val perform = {
+            while (offset < pcmChunk.size && !stopFlag.get() && !released.get()) {
+                val count = minOf(step, pcmChunk.size - offset)
+                val written = track.write(pcmChunk, offset, count, AudioTrack.WRITE_BLOCKING)
+                if (written < 0) {
+                    offset = written
+                    break
+                }
+                if (written == 0) break
+                offset += written
+                totalBytesWritten.addAndGet(written.toLong())
+            }
+        }
+        val runner = runOnAudioThread
+        if (runner != null) {
+            runner(perform)
+        } else {
+            perform()
         }
         return offset
     }
@@ -102,18 +128,23 @@ class PcmPlaybackStream internal constructor(
 
     override fun finish() {
         if (!released.compareAndSet(false, true)) return
-        runCatching {
-            if (!stopFlag.get()) {
-                track.stop()
+        val doFinish = {
+            runCatching {
+                if (!stopFlag.get()) {
+                    track.stop()
+                }
             }
+            onRelease()
         }
-        onRelease()
+        val runner = runOnAudioThread
+        if (runner != null) runner(doFinish) else doFinish()
     }
 
     override fun abort() {
         stopFlag.set(true)
         if (!released.compareAndSet(false, true)) return
-        onRelease()
+        val runner = runOnAudioThread
+        if (runner != null) runner(onRelease) else onRelease()
     }
 }
 
@@ -125,6 +156,31 @@ class PcmPlaybackStream internal constructor(
 class AudioPlayer(context: Context) : AudioPlaybackController {
     private val audioManager = context.applicationContext.getSystemService(AudioManager::class.java)
     private val stopRequested = AtomicBoolean(false)
+
+    // Dedicated urgent-audio single thread so UI scrolling/recomposition never starves AudioTrack writes.
+    private val audioExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread({
+            runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
+            runnable.run()
+        }, "dristi-tts-audio").apply {
+            isDaemon = true
+        }
+    }
+    private val audioDispatcher = audioExecutor.asCoroutineDispatcher()
+
+    @Volatile
+    private var audioThreadRef: Thread? = null
+
+    private fun runOnAudioThreadBlocking(block: () -> Unit) {
+        if (Thread.currentThread() === audioThreadRef) {
+            block()
+            return
+        }
+        audioExecutor.submit {
+            audioThreadRef = Thread.currentThread()
+            block()
+        }.get()
+    }
 
     @Volatile
     private var activeTrack: AudioTrack? = null
@@ -172,11 +228,39 @@ class AudioPlayer(context: Context) : AudioPlaybackController {
         pcmBytes: ByteArray,
         sampleRate: Int,
         onInterrupted: () -> Unit,
-    ): AudioPlaybackResult = withContext(Dispatchers.IO) {
+    ): AudioPlaybackResult = playPcmInternal(
+        pcmBytes = pcmBytes,
+        sampleRate = sampleRate,
+        interruptPrevious = true,
+        onInterrupted = onInterrupted,
+    )
+
+    override suspend fun playPcmQueued(
+        pcmBytes: ByteArray,
+        sampleRate: Int,
+        onInterrupted: () -> Unit,
+    ): AudioPlaybackResult = playPcmInternal(
+        pcmBytes = pcmBytes,
+        sampleRate = sampleRate,
+        interruptPrevious = false,
+        onInterrupted = onInterrupted,
+    )
+
+    private suspend fun playPcmInternal(
+        pcmBytes: ByteArray,
+        sampleRate: Int,
+        interruptPrevious: Boolean,
+        onInterrupted: () -> Unit,
+    ): AudioPlaybackResult = withContext(audioDispatcher) {
+        audioThreadRef = Thread.currentThread()
         if (pcmBytes.isEmpty()) return@withContext AudioPlaybackResult.Completed
 
-        stopImmediately()
-        stopRequested.set(false)
+        if (interruptPrevious) {
+            stopImmediately()
+            stopRequested.set(false)
+        } else if (stopRequested.get()) {
+            return@withContext AudioPlaybackResult.Interrupted
+        }
 
         val focusInterrupted = AtomicBoolean(false)
         val focusGranted = requestFocus {
@@ -261,25 +345,44 @@ class AudioPlayer(context: Context) : AudioPlaybackController {
         ) {
             return null
         }
-        val track = createTrack(sampleRate) ?: run {
+        var track: AudioTrack? = null
+        var started = false
+        runCatching {
+            runOnAudioThreadBlocking {
+                val created = createTrack(sampleRate) ?: return@runOnAudioThreadBlocking
+                synchronized(this@AudioPlayer) { activeTrack = created }
+                track = created
+                runCatching {
+                    created.play()
+                    started = true
+                }.onFailure {
+                    releaseIfActive(created)
+                    track = null
+                }
+            }
+        }
+        val readyTrack = track ?: run {
             abandonFocus()
             return null
         }
-        synchronized(this) { activeTrack = track }
-        runCatching { track.play() }.onFailure {
-            releaseIfActive(track)
+        if (!started) {
             abandonFocus()
             return null
         }
         return PcmPlaybackStream(
-            track = track,
+            track = readyTrack,
             sampleRate = sampleRate,
             stopFlag = stopRequested,
             onRelease = {
-                releaseIfActive(track)
+                releaseIfActive(readyTrack)
                 abandonFocus()
             },
+            runOnAudioThread = ::runOnAudioThreadBlocking,
         )
+    }
+
+    override fun resetStopFlag() {
+        stopRequested.set(false)
     }
 
     override fun stopImmediately() {
@@ -327,7 +430,7 @@ class AudioPlayer(context: Context) : AudioPlaybackController {
             AudioFormat.ENCODING_PCM_16BIT,
         )
         if (minBuffer <= 0) return null
-        val bufferSize = maxOf(minBuffer * 2, 8192)
+        val bufferSize = maxOf(minBuffer * 4, 16384)
         val attributes = buildAudioAttributes()
         val format = AudioFormat.Builder()
             .setSampleRate(sampleRate)

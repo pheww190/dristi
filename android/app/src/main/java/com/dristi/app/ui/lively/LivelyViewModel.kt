@@ -36,6 +36,9 @@ import com.dristi.app.platform.vision.ScreenCaptureManager
 import com.dristi.app.platform.vision.VisionFrameEncoder
 import com.dristi.app.platform.vision.VisionProjectionService
 import com.dristi.app.platform.voice.LivelyVoiceService
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -49,6 +52,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 enum class LivelyMediaMode {
@@ -68,6 +73,7 @@ data class LivelyUiState(
     val visionPrompt: String = "",
     val isAnalyzingView: Boolean = false,
     val selectedPhotoPreview: Bitmap? = null,
+    val photoUsedNotice: Boolean = false,
     val latestScreenPreview: Bitmap? = null,
     val lastCapturedThumbnail: Bitmap? = null,
     val lastVisionLatencyMs: Long? = null,
@@ -146,6 +152,7 @@ class LivelyViewModel(
     private var photoUsedInCurrentTurn = false
     private var explicitModeOverride: Boolean = initialScreenActive
     private val livePerceptionGate = LivePerceptionGate()
+    private val conversationMutex = Mutex()
 
     init {
         visionContextHolder.registerFrameProvider {
@@ -244,6 +251,9 @@ class LivelyViewModel(
                         liveTextEnabled = effective.livelyLiveTextEnabled,
                         videoEnabled = nextVideo,
                         mediaMode = nextMode,
+                        livePerceptionEnabled = effective.livelyLivePerceptionEnabled,
+                        visionModel = VisionModel.entries.firstOrNull { it.modelId == effective.livelyVisionModel }
+                            ?: VisionModel.GEMMA4,
                         ttsModel = effective.ttsModel,
                         ttsSpeaker = effective.ttsSpeaker,
                         clonedVoiceId = effective.clonedVoiceId,
@@ -422,6 +432,7 @@ class LivelyViewModel(
                     mediaMode = LivelyMediaMode.VOICE,
                     videoEnabled = false,
                     selectedPhotoPreview = null,
+                    photoUsedNotice = true,
                 )
             } else {
                 current
@@ -435,6 +446,7 @@ class LivelyViewModel(
             it.copy(
                 micPermissionDeniedBanner = false,
                 visionError = null,
+                photoUsedNotice = false,
                 recentUserTranscript = null,
                 recentAssistantReply = null,
                 recentToolCount = 0,
@@ -447,6 +459,8 @@ class LivelyViewModel(
 
     fun stopSession() {
         onStopExternalSpeech?.invoke()
+        livePerceptionGate.reset()
+        visionContextHolder.updateLiveScene(null)
         voiceSessionManager.stop()
         LivelyVoiceService.stop(appContext)
         wasSessionActive = false
@@ -517,6 +531,7 @@ class LivelyViewModel(
                 mediaMode = mode,
                 videoEnabled = isCamera,
                 visionError = null,
+                photoUsedNotice = false,
                 cameraPermissionDeniedBanner = if (isCamera) false else it.cameraPermissionDeniedBanner,
                 cameraUnavailableBanner = if (isCamera) false else it.cameraUnavailableBanner,
                 selectedPhotoPreview = if (mode == LivelyMediaMode.PHOTO) it.selectedPhotoPreview else null,
@@ -600,6 +615,7 @@ class LivelyViewModel(
                         mediaMode = LivelyMediaMode.PHOTO,
                         videoEnabled = false,
                         selectedPhotoPreview = encoded.preview,
+                        photoUsedNotice = false,
                         lastCapturedThumbnail = encoded.thumbnail,
                         visionError = null,
                     )
@@ -610,6 +626,9 @@ class LivelyViewModel(
 
     fun selectVisionModel(model: VisionModel) {
         _uiState.update { it.copy(visionModel = model, visionError = null) }
+        viewModelScope.launch {
+            settingsRepository.setLivelyVisionModel(model.modelId)
+        }
     }
 
     fun onVisionPromptChange(value: String) {
@@ -620,6 +639,10 @@ class LivelyViewModel(
         _uiState.update { it.copy(visionError = null) }
     }
 
+    fun clearPhotoUsedNotice() {
+        _uiState.update { it.copy(photoUsedNotice = false) }
+    }
+
     fun toggleLivePerception() {
         val next = !_uiState.value.livePerceptionEnabled
         livePerceptionGate.reset()
@@ -628,6 +651,9 @@ class LivelyViewModel(
         }
         _uiState.update { it.copy(livePerceptionEnabled = next) }
         voiceSessionManager.refreshSystemPrompt()
+        viewModelScope.launch {
+            settingsRepository.setLivelyLivePerceptionEnabled(next)
+        }
     }
 
     fun toggleMicMute() {
@@ -649,11 +675,13 @@ class LivelyViewModel(
     }
 
     private suspend fun runPassivePerceptionTick() {
+        // M5: Expire stale passive scene summaries even when no new frame triggers an observation.
+        visionContextHolder.freshLiveSceneSummary()
         val client = visionClient ?: return
         val state = _uiState.value
         val source = state.mediaMode.toVisualSource()
-        val isBusy = state.voice.state == VoiceSessionState.PROCESSING ||
-            state.voice.state == VoiceSessionState.SPEAKING ||
+        // M4: Keep passive observation warm during PROCESSING; only skip while SPEAKING or analyzing.
+        val isBusy = state.voice.state == VoiceSessionState.SPEAKING ||
             state.isAnalyzingView ||
             state.isAutoLooking
         if (!state.hasApiKey || !state.livePerceptionEnabled || isBusy) return
@@ -810,13 +838,16 @@ class LivelyViewModel(
         _uiState.update { it.copy(cameraUnavailableBanner = false) }
     }
 
-    private suspend fun ensureConversationId(): String {
-        _uiState.value.conversationId?.let { return it }
-        val existing = chatRepository.observeConversations().first().firstOrNull()
-        val id = existing?.id ?: chatRepository.createConversation().id
-        conversationIdFlow.value = id
-        _uiState.update { it.copy(conversationId = id) }
-        return id
+    private suspend fun ensureConversationId(): String = conversationMutex.withLock {
+        _uiState.value.conversationId?.let { return@withLock it }
+        // M6: When opened from the drawer (no initial conversationId), create a dedicated
+        // Lively conversation instead of appending into an unrelated recent chat.
+        val created = chatRepository.createConversation(
+            title = formatLivelyConversationTitle(System.currentTimeMillis()),
+        )
+        conversationIdFlow.value = created.id
+        _uiState.update { it.copy(conversationId = created.id) }
+        created.id
     }
 
     fun selectSpeaker(speakerId: String) {
@@ -900,6 +931,11 @@ class LivelyViewModel(
     }
     companion object {
         private const val LIVE_LOOP_POLL_MS = 900L
+
+        internal fun formatLivelyConversationTitle(nowMs: Long): String {
+            val stamp = SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()).format(Date(nowMs))
+            return "Lively · $stamp"
+        }
     }
 }
 

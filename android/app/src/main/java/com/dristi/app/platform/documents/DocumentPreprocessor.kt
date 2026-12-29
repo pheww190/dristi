@@ -42,6 +42,7 @@ class DocumentPreprocessor(
             )
         } else {
             val ext = extensionForMime(rawMime, displayName)
+            val normalizedMime = normalizeTextMime(rawMime, displayName)
             val outFile = File(docsDir, "$id.$ext")
             resolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(outFile).use { output -> input.copyTo(output) }
@@ -49,7 +50,7 @@ class DocumentPreprocessor(
             PreparedDocumentFile(
                 file = outFile,
                 title = displayName,
-                mimeType = rawMime,
+                mimeType = normalizedMime,
             )
         }
     }
@@ -117,20 +118,34 @@ class DocumentPreprocessor(
             }
         }.getOrNull()?.takeIf { it.isNotBlank() }
 
-    private fun extensionForMime(mimeType: String, displayName: String): String = when {
-        mimeType.contains("pdf", ignoreCase = true) -> "pdf"
-        mimeType.contains("tiff", ignoreCase = true) -> "tiff"
-        mimeType.contains("word", ignoreCase = true) -> "docx"
-        mimeType.equals("audio/mpeg", ignoreCase = true) -> "mp3"
-        mimeType.equals("audio/wav", ignoreCase = true) || mimeType.equals("audio/x-wav", ignoreCase = true) -> "wav"
-        mimeType.equals("audio/mp4", ignoreCase = true) -> "m4a"
-        mimeType.equals("audio/ogg", ignoreCase = true) -> "ogg"
-        mimeType.equals("video/mp4", ignoreCase = true) -> "mp4"
-        mimeType.equals("video/quicktime", ignoreCase = true) -> "mov"
-        mimeType.equals("video/webm", ignoreCase = true) -> "webm"
-        mimeType.startsWith("text/", ignoreCase = true) -> "txt"
-        displayName.contains('.') -> displayName.substringAfterLast('.').lowercase().take(6)
-        else -> "bin"
+    private fun normalizeTextMime(mimeType: String, displayName: String): String {
+        val lowerName = displayName.lowercase()
+        return when {
+            lowerName.endsWith(".md") || lowerName.endsWith(".markdown") -> "text/markdown"
+            lowerName.endsWith(".txt") || lowerName.endsWith(".log") -> "text/plain"
+            else -> mimeType
+        }
+    }
+
+    private fun extensionForMime(mimeType: String, displayName: String): String {
+        val lowerName = displayName.lowercase()
+        return when {
+            lowerName.endsWith(".md") || lowerName.endsWith(".markdown") -> "md"
+            mimeType.contains("markdown", ignoreCase = true) -> "md"
+            mimeType.contains("pdf", ignoreCase = true) -> "pdf"
+            mimeType.contains("tiff", ignoreCase = true) -> "tiff"
+            mimeType.contains("word", ignoreCase = true) -> "docx"
+            mimeType.equals("audio/mpeg", ignoreCase = true) -> "mp3"
+            mimeType.equals("audio/wav", ignoreCase = true) || mimeType.equals("audio/x-wav", ignoreCase = true) -> "wav"
+            mimeType.equals("audio/mp4", ignoreCase = true) -> "m4a"
+            mimeType.equals("audio/ogg", ignoreCase = true) -> "ogg"
+            mimeType.equals("video/mp4", ignoreCase = true) -> "mp4"
+            mimeType.equals("video/quicktime", ignoreCase = true) -> "mov"
+            mimeType.equals("video/webm", ignoreCase = true) -> "webm"
+            mimeType.startsWith("text/", ignoreCase = true) -> "txt"
+            displayName.contains('.') -> displayName.substringAfterLast('.').lowercase().take(6)
+            else -> "bin"
+        }
     }
 
     companion object {

@@ -47,7 +47,7 @@ class SpeakTool(
     override val description: String =
         "Synthesize and play ONLY the requested text aloud using Sarvam Bulbul TTS. " +
             "Never pass whole screens or unrequested paragraphs — keep text concise. " +
-            "Starts playback immediately; do not announce or narrate calling this tool."
+            "Multiple calls in one turn queue and play sequentially; do not announce or narrate calling this tool."
     override val params: JsonObject = JsonSchema.objectSchema(
         properties = mapOf(
             "text" to JsonSchema.stringProp("The concise text the user asked to hear aloud"),
@@ -96,23 +96,27 @@ class SpeakTool(
         }
 
         val scope = playbackScope
-        return if (scope != null) {
-            playbackController?.begin()
-            val job = scope.launch {
-                try {
-                    playChunks(chunks, apiKey, language, options)
-                } finally {
-                    playbackController?.finish(currentCoroutineContext()[kotlinx.coroutines.Job])
+        val controller = playbackController
+        return when {
+            scope != null && controller != null -> {
+                val queuedBehindActive = controller.enqueue(scope) {
+                    playChunks(chunks, apiKey, language, options, queued = true)
                 }
+                ToolResult.Success(if (queuedBehindActive) "queued" else "speaking")
             }
-            playbackController?.attachJob(job)
-            ToolResult.Success("speaking")
-        } else {
-            playbackController?.begin(currentCoroutineContext()[kotlinx.coroutines.Job])
-            try {
-                playChunks(chunks, apiKey, language, options)
-            } finally {
-                playbackController?.finish(currentCoroutineContext()[kotlinx.coroutines.Job])
+            scope != null -> {
+                scope.launch {
+                    playChunks(chunks, apiKey, language, options, queued = false)
+                }
+                ToolResult.Success("speaking")
+            }
+            else -> {
+                controller?.begin(currentCoroutineContext()[kotlinx.coroutines.Job])
+                try {
+                    playChunks(chunks, apiKey, language, options, queued = false)
+                } finally {
+                    controller?.finish(currentCoroutineContext()[kotlinx.coroutines.Job])
+                }
             }
         }
     }
@@ -122,24 +126,36 @@ class SpeakTool(
         apiKey: String,
         language: String,
         options: TtsVoiceOptions,
+        queued: Boolean,
     ): ToolResult {
         for (chunk in chunks) {
             if (!currentCoroutineContext().isActive || playbackController?.stopRequested?.get() == true) {
-                audioPlayer.stopImmediately()
+                if (playbackController?.stopRequested?.get() == true) {
+                    audioPlayer.stopImmediately()
+                }
                 return ToolResult.Success("stopped")
             }
             when (val synth = ttsSynthesizer.synthesizeFull(chunk, apiKey, language, options)) {
                 is AppResult.Success -> {
                     if (!currentCoroutineContext().isActive || playbackController?.stopRequested?.get() == true) {
-                        audioPlayer.stopImmediately()
+                        if (playbackController?.stopRequested?.get() == true) {
+                            audioPlayer.stopImmediately()
+                        }
                         return ToolResult.Success("stopped")
                     }
                     onTtsCharsUsed(chunk.length)
                     val playback = try {
-                        audioPlayer.playPcm(
-                            pcmBytes = synth.value,
-                            sampleRate = options.sampleRate,
-                        )
+                        if (queued) {
+                            audioPlayer.playPcmQueued(
+                                pcmBytes = synth.value,
+                                sampleRate = options.sampleRate,
+                            )
+                        } else {
+                            audioPlayer.playPcm(
+                                pcmBytes = synth.value,
+                                sampleRate = options.sampleRate,
+                            )
+                        }
                     } catch (_: CancellationException) {
                         audioPlayer.stopImmediately()
                         return ToolResult.Success("stopped")

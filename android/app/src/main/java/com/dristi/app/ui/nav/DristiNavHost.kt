@@ -239,6 +239,8 @@ fun DristiNavHost(
                 onAttachDocumentById = viewModel::attachDocumentById,
                 onDeleteChatDocument = viewModel::deleteChatDocument,
                 onClearAttachedDocument = viewModel::clearAttachedDocument,
+                onSetAttachmentRouteMode = viewModel::setAttachmentRouteMode,
+                onParseAttachedWithDocumentAi = viewModel::parseAttachedWithDocumentAi,
                 onSelectSttEngine = viewModel::selectSttEngine,
                 onSetDictating = viewModel::setDictating,
                 onDictationResult = viewModel::onDictationResult,
@@ -251,6 +253,11 @@ fun DristiNavHost(
                 onSetChatVoiceModel = viewModel::setChatVoiceModel,
                 onSetChatVoiceSpeaker = viewModel::setChatVoiceSpeaker,
                 onResetChatVoiceSettings = viewModel::resetChatVoiceSettings,
+                onSelectChatModel = viewModel::selectChatModel,
+                onRefreshModels = viewModel::refreshAvailableModels,
+                attachmentTextFallbackLoader = { docId ->
+                    container.documentRepository.getById(docId)?.markdown
+                },
                 onTranslateMessage = viewModel::translateMessage,
             )
         }
@@ -457,6 +464,7 @@ fun DristiNavHost(
                 onVisionPromptChange = viewModel::onVisionPromptChange,
                 onAskVisionNow = viewModel::submitMessage,
                 onClearVisionError = viewModel::clearVisionError,
+                onClearPhotoUsedNotice = viewModel::clearPhotoUsedNotice,
                 onToggleLivePerception = viewModel::toggleLivePerception,
                 onToggleMicMute = viewModel::toggleMicMute,
                 onToggleSpeakerMute = viewModel::toggleSpeakerMute,
@@ -501,12 +509,6 @@ fun DristiNavHost(
                 onResetVoiceTuning = viewModel::resetVoiceTuningDefaults,
                 onToggleBargeIn = viewModel::setBargeInEnabled,
                 onSaveVoiceLlmModel = viewModel::saveVoiceLlmModel,
-                onSaveVideoModel = viewModel::saveVideoModel,
-                onToggleDocumentAi = viewModel::setDocumentAiEnabled,
-                onSelectAiMode = viewModel::selectAiMode,
-                onSelectDetectionMode = viewModel::selectDetectionMode,
-                onSelectDetectionEngine = viewModel::selectDetectionEngine,
-                onSelectCropMode = viewModel::selectCropMode,
                 onBackClick = { navController.safePopBackStack() },
             )
         }

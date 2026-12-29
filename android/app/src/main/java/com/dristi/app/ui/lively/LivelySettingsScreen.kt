@@ -60,10 +60,6 @@ import com.dristi.app.data.voice.SarvamVoiceConfig
 import com.dristi.app.data.voice.SttMode
 import com.dristi.app.data.voice.VoiceOutputMode
 import com.dristi.app.data.voice.VoicePreviewCacheKey
-import com.dristi.app.domain.lively.LivelyAiMode
-import com.dristi.app.domain.lively.LivelyCropMode
-import com.dristi.app.domain.lively.LivelyDetectionEngine
-import com.dristi.app.domain.lively.LivelyDetectionMode
 import com.dristi.app.ui.theme.DristiRadii
 import java.util.Locale
 
@@ -85,12 +81,6 @@ fun LivelySettingsScreen(
     onResetVoiceTuning: () -> Unit,
     onToggleBargeIn: (Boolean) -> Unit,
     onSaveVoiceLlmModel: (String) -> Unit,
-    onSaveVideoModel: (String) -> Unit,
-    onToggleDocumentAi: (Boolean) -> Unit,
-    onSelectAiMode: (LivelyAiMode) -> Unit,
-    onSelectDetectionMode: (LivelyDetectionMode) -> Unit,
-    onSelectDetectionEngine: (LivelyDetectionEngine) -> Unit,
-    onSelectCropMode: (LivelyCropMode) -> Unit,
     onBackClick: () -> Unit,
 ) {
     var showTtsModelDialog by remember { mutableStateOf(false) }
@@ -98,10 +88,6 @@ fun LivelySettingsScreen(
     var showSttModeDialog by remember { mutableStateOf(false) }
     var showVoiceCustomizeSheet by remember { mutableStateOf(false) }
     var showVoiceLlmDialog by remember { mutableStateOf(false) }
-    var showAiModeDialog by remember { mutableStateOf(false) }
-    var showDetectionModeDialog by remember { mutableStateOf(false) }
-    var showDetectionEngineDialog by remember { mutableStateOf(false) }
-    var showCropModeDialog by remember { mutableStateOf(false) }
 
     val availableSpeakers = remember(uiState.ttsModel, uiState.clonedVoiceId) {
         val base = SarvamVoiceConfig.speakersForModel(uiState.ttsModel)
@@ -382,88 +368,6 @@ fun LivelySettingsScreen(
                     value = uiState.voiceLlmModel,
                     onClick = { showVoiceLlmDialog = true },
                 )
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(start = 56.dp),
-                )
-                LivelyRow(
-                    leadingPainter = painterResource(R.drawable.ic_videocam),
-                    label = stringResource(R.string.lively_settings_video_model_label),
-                    subtitle = stringResource(R.string.lively_settings_video_model_coming_soon),
-                    value = stringResource(R.string.lively_coming_soon),
-                    onClick = {},
-                )
-            }
-
-            // 4. Vision & Documents
-            LivelySection(title = stringResource(R.string.lively_settings_section_vision)) {
-                LivelySwitchRow(
-                    leadingPainter = painterResource(R.drawable.ic_description),
-                    label = stringResource(R.string.lively_settings_doc_ai_title),
-                    subtitle = stringResource(R.string.lively_settings_doc_ai_subtitle),
-                    checked = uiState.documentAiEnabled,
-                    onCheckedChange = onToggleDocumentAi,
-                )
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(start = 56.dp),
-                )
-                LivelyRow(
-                    leadingPainter = painterResource(R.drawable.ic_live),
-                    label = stringResource(R.string.lively_settings_ai_mode_title),
-                    value = stringResource(
-                        when (uiState.aiMode) {
-                            LivelyAiMode.AUDIO_ONLY -> R.string.lively_settings_ai_mode_audio
-                            LivelyAiMode.VISION_AND_AUDIO -> R.string.lively_settings_ai_mode_vision_audio
-                        },
-                    ),
-                    onClick = { showAiModeDialog = true },
-                )
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(start = 56.dp),
-                )
-                LivelyRow(
-                    leadingPainter = painterResource(R.drawable.ic_videocam),
-                    label = stringResource(R.string.lively_settings_detection_mode_title),
-                    value = stringResource(
-                        when (uiState.detectionMode) {
-                            LivelyDetectionMode.OBJECT -> R.string.lively_settings_detection_object
-                            LivelyDetectionMode.DOCUMENT -> R.string.lively_settings_detection_document
-                        },
-                    ),
-                    onClick = { showDetectionModeDialog = true },
-                )
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(start = 56.dp),
-                )
-                LivelyRow(
-                    leadingPainter = painterResource(R.drawable.ic_tune),
-                    label = stringResource(R.string.lively_settings_detection_engine_title),
-                    value = stringResource(
-                        when (uiState.detectionEngine) {
-                            LivelyDetectionEngine.MEDIAPIPE -> R.string.lively_settings_engine_mediapipe
-                            LivelyDetectionEngine.YOLO -> R.string.lively_settings_engine_yolo
-                        },
-                    ),
-                    onClick = { showDetectionEngineDialog = true },
-                )
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(start = 56.dp),
-                )
-                LivelyRow(
-                    leadingPainter = painterResource(R.drawable.ic_description),
-                    label = stringResource(R.string.lively_settings_crop_mode_title),
-                    value = stringResource(
-                        when (uiState.cropMode) {
-                            LivelyCropMode.USER_DRIVEN -> R.string.lively_settings_crop_user
-                            LivelyCropMode.DOC_SCANNER -> R.string.lively_settings_crop_scanner
-                        },
-                    ),
-                    onClick = { showCropModeDialog = true },
-                )
             }
 
             Text(
@@ -567,70 +471,6 @@ fun LivelySettingsScreen(
                 showVoiceLlmDialog = false
             },
             onDismiss = { showVoiceLlmDialog = false },
-        )
-    }
-
-    if (showAiModeDialog) {
-        OptionPickerDialog(
-            title = stringResource(R.string.lively_settings_ai_mode_title),
-            options = listOf(
-                PickerOption(LivelyAiMode.AUDIO_ONLY, stringResource(R.string.lively_settings_ai_mode_audio)),
-                PickerOption(LivelyAiMode.VISION_AND_AUDIO, stringResource(R.string.lively_settings_ai_mode_vision_audio)),
-            ),
-            selectedValue = uiState.aiMode,
-            onSelect = {
-                onSelectAiMode(it)
-                showAiModeDialog = false
-            },
-            onDismiss = { showAiModeDialog = false },
-        )
-    }
-
-    if (showDetectionModeDialog) {
-        OptionPickerDialog(
-            title = stringResource(R.string.lively_settings_detection_mode_title),
-            options = listOf(
-                PickerOption(LivelyDetectionMode.OBJECT, stringResource(R.string.lively_settings_detection_object)),
-                PickerOption(LivelyDetectionMode.DOCUMENT, stringResource(R.string.lively_settings_detection_document)),
-            ),
-            selectedValue = uiState.detectionMode,
-            onSelect = {
-                onSelectDetectionMode(it)
-                showDetectionModeDialog = false
-            },
-            onDismiss = { showDetectionModeDialog = false },
-        )
-    }
-
-    if (showDetectionEngineDialog) {
-        OptionPickerDialog(
-            title = stringResource(R.string.lively_settings_detection_engine_title),
-            options = listOf(
-                PickerOption(LivelyDetectionEngine.MEDIAPIPE, stringResource(R.string.lively_settings_engine_mediapipe)),
-                PickerOption(LivelyDetectionEngine.YOLO, stringResource(R.string.lively_settings_engine_yolo)),
-            ),
-            selectedValue = uiState.detectionEngine,
-            onSelect = {
-                onSelectDetectionEngine(it)
-                showDetectionEngineDialog = false
-            },
-            onDismiss = { showDetectionEngineDialog = false },
-        )
-    }
-
-    if (showCropModeDialog) {
-        OptionPickerDialog(
-            title = stringResource(R.string.lively_settings_crop_mode_title),
-            options = listOf(
-                PickerOption(LivelyCropMode.USER_DRIVEN, stringResource(R.string.lively_settings_crop_user)),
-                PickerOption(LivelyCropMode.DOC_SCANNER, stringResource(R.string.lively_settings_crop_scanner)),
-            ),
-            selectedValue = uiState.cropMode,
-            onSelect = {
-                onSelectCropMode(it)
-                showCropModeDialog = false
-            },
-            onDismiss = { showCropModeDialog = false },
         )
     }
 

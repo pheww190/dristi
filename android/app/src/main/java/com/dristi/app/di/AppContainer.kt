@@ -30,9 +30,11 @@ import com.dristi.app.domain.routing.IntentRouter
 import com.dristi.app.domain.routing.TurnContext
 import com.dristi.app.domain.routing.TurnModality
 import com.dristi.app.domain.routing.TurnPlan
+import com.dristi.app.domain.tools.ActiveConversationElement
 import com.dristi.app.domain.tools.ConfirmationCoordinator
 import com.dristi.app.domain.tools.ToolOrigin
 import com.dristi.app.domain.tools.ToolRegistry
+import kotlin.coroutines.coroutineContext
 import com.dristi.app.domain.vision.VisionContextHolder
 import com.dristi.app.domain.voice.VoiceController
 import com.dristi.app.domain.voice.VoiceSessionManager
@@ -488,7 +490,16 @@ class AppContainer(context: Context) {
 
     val chatService: ChatService by lazy {
         buildInteractiveChatService(
-            settingsProvider = { settingsRepository.apiSettings.first() },
+            settingsProvider = {
+                val base = settingsRepository.apiSettings.first()
+                val convId = coroutineContext[ActiveConversationElement]?.conversationId
+                val overrideModel = if (!convId.isNullOrBlank()) {
+                    chatRepository.getVoiceSettings(convId)?.chatModel?.trim()?.takeIf { it.isNotEmpty() }
+                } else {
+                    null
+                }
+                if (overrideModel != null) base.copy(model = overrideModel) else base
+            },
             modality = TurnModality.TEXT,
             systemPrompt = TASK_DISTINCTION_SYSTEM_PROMPT,
             alwaysIncludeVoiceTools = true,
@@ -561,6 +572,7 @@ class AppContainer(context: Context) {
     val speakPlaybackController: com.dristi.app.domain.voice.SpeakPlaybackController by lazy {
         com.dristi.app.domain.voice.SpeakPlaybackController(
             onStopAudio = { audioPlayer.stopImmediately() },
+            onStartAudio = { audioPlayer.resetStopFlag() },
         )
     }
 
@@ -618,7 +630,7 @@ class AppContainer(context: Context) {
                     languageLocked = snap.languageLocked,
                     visualSource = visionContextHolder.source.value,
                     attachedToolNames = attachedToolNames,
-                    liveSceneSummary = visionContextHolder.liveSceneSummary.value,
+                    liveSceneSummary = visionContextHolder.freshLiveSceneSummary(),
                 )
             },
             alwaysIncludeVoiceTools = true,
@@ -650,7 +662,7 @@ class AppContainer(context: Context) {
                 )
             },
             visualSourceProvider = { visionContextHolder.source.value },
-            liveSceneProvider = { visionContextHolder.liveSceneSummary.value },
+            liveSceneProvider = { visionContextHolder.freshLiveSceneSummary() },
         )
     }
 
