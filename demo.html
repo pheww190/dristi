@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Dristi Live Demo — Interactive Android Simulator</title>
+  <meta
+    name="description"
+    content="Try Dristi right in your browser — interactive Chat with tool traces, Lively voice orb with Vision tabs, Document AI, Notes, and two-layer permissions."
+  />
+  <meta name="theme-color" content="#000000" />
+  <link rel="icon" type="image/png" href="assets/dristi-logo-dark.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="demo.css" />
+</head>
+<body>
+  <div class="demo-bg-glow" aria-hidden="true"></div>
+  <div class="demo-grid" aria-hidden="true"></div>
+
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <a href="index.html" class="back-link" aria-label="Back to Dristi website">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m6 6-6-6 6-6"/></svg>
+          <span>Back</span>
+        </a>
+        <div class="brand">
+          <img
+            src="assets/dristi-logo-dark.png"
+            data-logo-dark="assets/dristi-logo-dark.png"
+            data-logo-light="assets/dristi-logo-light.png"
+            alt="Dristi"
+          />
+          <div>
+            <strong>Dristi Web Demo</strong>
+            <span class="sim-badge">Interactive demo · simulated</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button class="icon-btn" id="themeToggle" type="button" aria-label="Toggle dark or light theme">
+          <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z"/></svg>
+        </button>
+        <a class="cta-apk" href="index.html#install">Get APK</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left: Interactive Android Phone Frame -->
+    <section class="phone-stage" aria-label="Interactive Dristi Android simulator">
+      <div class="phone-shell">
+        <div class="phone-status">
+          <span id="clockText">21:45</span>
+          <div class="phone-camera-dot" aria-hidden="true"></div>
+          <span class="status-icons">5G · 88%</span>
+        </div>
+
+        <div class="phone-app">
+          <!-- Screen header inside app -->
+          <div class="app-bar">
+            <div class="app-bar-left">
+              <strong id="appBarTitle">Dristi Chat</strong>
+              <span id="appBarSub" class="app-bar-sub">Prism router · sarvam-105b</span>
+            </div>
+            <div class="app-bar-actions">
+              <button type="button" class="mini-pill-btn" id="openLivelyQuick" title="Continue in Lively">
+                <span class="live-dot"></span> Lively
+              </button>
+            </div>
+          </div>
+
+          <!-- Screens container -->
+          <div class="screens-viewport">
+            <!-- 1. CHAT SCREEN -->
+            <div class="screen is-active" id="screen-chat" role="tabpanel">
+              <div class="chat-feed" id="chatFeed"></div>
+
+              <div class="chat-prompts" id="chatPrompts">
+                <button type="button" data-prompt="Set an alarm for 7:00 AM tomorrow for morning walk">Alarm 7 AM</button>
+                <button type="button" data-prompt="Turn on Do Not Disturb for 2 hours">Enable DND</button>
+                <button type="button" data-prompt="कल सुबह का मौसम और रिमाइंडर बताओ">हिन्दी demo</button>
+                <button type="button" data-prompt="Translate 'Please call me back after lunch' to Telugu">Translate TE</button>
+                <button type="button" data-prompt="Dub this video to Tamil">Dub video</button>
+                <button type="button" data-prompt="Call me in 10 minutes about medicine">Call me</button>
+              </div>
+
+              <form class="chat-composer" id="chatForm">
+                <input
+                  type="text"
+                  id="chatInput"
+                  placeholder="Ask anything in any Indian language…"
+                  autocomplete="off"
+                />
+                <button type="button" class="composer-btn" id="dictateBtn" title="One-shot Dictate (saaras:v4)" aria-label="Dictate message">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>
+                </button>
+                <button type="submit" class="composer-btn send" aria-label="Send message">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
+                </button>
+              </form>
+            </div>
+
+            <!-- 2. LIVELY (VOICE & VISION) SCREEN -->
+            <div class="screen" id="screen-lively" role="tabpanel">
+              <div class="lively-top">
+                <button type="button" class="lang-lock-pill" id="livelyLangBtn">
+                  Auto · <span id="livelyLangLabel">हिन्दी</span>
+                </button>
+                <div class="vision-tabs" role="tablist" aria-label="Vision input mode">
+                  <button type="button" class="active" data-vision="camera">Camera</button>
+                  <button type="button" data-vision="screen">Screen</button>
+                  <button type="button" data-vision="photo">Photo</button>
+                </div>
+                <div class="model-row">
+                  <span class="model-chip">gemma4 · Fast Vision</span>
+                  <span class="model-chip">glm5.3-flash · Deep</span>
+                </div>
+              </div>
+
+              <div class="lively-canvas-card" id="livelyStage">
+                <span class="stage-badge left" id="stageModeLabel">Camera ready</span>
+                <span class="stage-badge right" id="stageStatusLabel">Idle</span>
+                <canvas id="livelyOrbCanvas" width="320" height="240"></canvas>
+                <div class="lively-caption" id="livelyCaption">
+                  <span class="cap-role">Dristi</span>
+                  <p id="livelyCaptionText">Tap Start to try a live voice session — uses your mic if allowed, or smooth simulated speech.</p>
+                </div>
+              </div>
+
+              <div class="lively-controls">
+                <button type="button" class="lively-side-btn" id="bargeInBtn" title="Simulate barge-in">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h7"/></svg>
+                  <span>Barge-in</span>
+                </button>
+                <button type="button" class="lively-main-btn" id="livelyToggleBtn" aria-label="Start or stop live voice session">
+                  <svg class="mic-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>
+                  <svg class="stop-ic" viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+                </button>
+                <button type="button" class="lively-side-btn" id="livelyVisionBtn" title="Ask about current view">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <span>Analyze</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 3. DOCUMENTS SCREEN (Clean UI: Extract / Classify / Split / Translate — no Upload defaults, no Parse tab) -->
+            <div class="screen" id="screen-docs" role="tabpanel">
+              <div class="docs-scroll">
+                <div class="docs-upload-row">
+                  <label class="docs-upload-btn">
+                    <input type="file" id="docFileInput" accept=".pdf,.png,.jpg,.jpeg,.docx,.md" hidden />
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/></svg>
+                    <span>Pick local file</span>
+                  </label>
+                  <span class="docs-hint">Reads filename locally · 0 uploads</span>
+                </div>
+
+                <div class="sample-docs" id="sampleDocs">
+                  <button type="button" class="doc-item active" data-doc="invoice">
+                    <div>
+                      <strong>Hospital_Invoice.pdf</strong>
+                      <span>PDF · 3 pages · English</span>
+                    </div>
+                    <span class="doc-badge">Ready</span>
+                  </button>
+                  <button type="button" class="doc-item" data-doc="lease">
+                    <div>
+                      <strong>Rental_Agreement.pdf</strong>
+                      <span>PDF · 8 pages · English</span>
+                    </div>
+                    <span class="doc-badge">Ready</span>
+                  </button>
+                  <button type="button" class="doc-item" data-doc="kannada">
+                    <div>
+                      <strong>Kannada_Form.png</strong>
+                      <span>Image · 1 page · kn-IN</span>
+                    </div>
+                    <span class="doc-badge">Ready</span>
+                  </button>
+                </div>
+
+                <div class="doc-actions" id="docActions">
+                  <button type="button" data-action="extract">Extract</button>
+                  <button type="button" data-action="classify">Classify</button>
+                  <button type="button" data-action="split">Split</button>
+                  <button type="button" data-action="translate">Translate</button>
+                </div>
+
+                <div class="doc-result" id="docResult">
+                  <span class="doc-result-label">Select an action above to preview Sarvam Document AI output.</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. NOTES SCREEN -->
+            <div class="screen" id="screen-notes" role="tabpanel">
+              <div class="notes-scroll">
+                <form class="note-add" id="noteForm">
+                  <input type="text" id="noteTitle" placeholder="Note title…" required />
+                  <textarea id="noteBody" rows="2" placeholder="Write a note or reminder…" required></textarea>
+                  <button type="submit" class="btn-solid-sm">Add note</button>
+                </form>
+                <div class="notes-list" id="notesList"></div>
+              </div>
+            </div>
+
+            <!-- 5. SETTINGS & PERMISSIONS SCREEN -->
+            <div class="screen" id="screen-settings" role="tabpanel">
+              <div class="settings-scroll">
+                <div class="set-group-label">AI &amp; Services</div>
+                <div class="set-card">
+                  <div class="set-row">
+                    <div>
+                      <strong>Fast router (Prism)</strong>
+                      <span>Filters tool schemas per turn for lower latency</span>
+                    </div>
+                    <button type="button" class="toggle is-on" data-setting="prism" aria-pressed="true"></button>
+                  </div>
+                  <div class="set-row">
+                    <div>
+                      <strong>Use Mayura for display text</strong>
+                      <span>Show romanized/English captions in Lively</span>
+                    </div>
+                    <button type="button" class="toggle" data-setting="mayura" aria-pressed="false"></button>
+                  </div>
+                  <div class="set-row set-col">
+                    <div>
+                      <strong>My voice (Clone)</strong>
+                      <span>Record 5–15s clear speech with live meter &amp; auto-stop</span>
+                    </div>
+                    <div class="clone-meter" id="cloneMeter" hidden>
+                      <span id="cloneTimerText">Recording 00:00 / 00:15 (min 5s)</span>
+                      <div class="clone-bar"><div class="clone-bar-fill" id="cloneBarFill"></div></div>
+                    </div>
+                    <span class="clone-status" id="cloneStatus">Not cloned yet</span>
+                    <button type="button" class="btn-outline-sm" id="cloneBtn">Record sample</button>
+                  </div>
+                </div>
+
+                <div class="set-group-label">Two-Layer Tool Permissions</div>
+                <div class="set-card" id="permList"></div>
+                <p class="set-footnote">
+                  Online features are off by default — turn on only the ones you want.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Confirmation Sheet Modal inside phone -->
+          <div class="phone-confirm" id="phoneConfirm" hidden>
+            <div class="confirm-card">
+              <span class="confirm-eyebrow">Consent Gate</span>
+              <h4 id="confirmTitle">Allow action?</h4>
+              <p id="confirmDesc"></p>
+              <code id="confirmArgs"></code>
+              <div class="confirm-actions">
+                <button type="button" class="btn-ghost-sm" id="confirmDeny">Deny</button>
+                <button type="button" class="btn-solid-sm" id="confirmAllow">Allow</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom App Navigation -->
+          <nav class="app-nav" role="tablist" aria-label="Dristi app screens">
+            <button type="button" class="active" data-tab="chat" role="tab" aria-selected="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span>Chat</span>
+            </button>
+            <button type="button" data-tab="lively" role="tab" aria-selected="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+              <span>Lively</span>
+            </button>
+            <button type="button" data-tab="docs" role="tab" aria-selected="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+              <span>Docs</span>
+            </button>
+            <button type="button" data-tab="notes" role="tab" aria-selected="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+              <span>Notes</span>
+            </button>
+            <button type="button" data-tab="settings" role="tab" aria-selected="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              <span>Settings</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="phone-gesture-bar" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <!-- Right: Live Inspector & Quick Tour -->
+    <aside class="inspector" aria-label="Live runtime trace inspector">
+      <div class="insp-card">
+        <span class="eyebrow">Interactive Tour</span>
+        <h1>Try Dristi without installing an APK.</h1>
+        <p>
+          Everything runs <strong>100% locally in your browser</strong> — no backend, no API key needed.
+          Toggle permissions in <strong>Settings</strong> and watch how Chat enforces the exact same
+          two-layer consent gate as Android.
+        </p>
+        <div class="tour-chips">
+          <button type="button" data-tour="alarm">1. Set alarm (trace)</button>
+          <button type="button" data-tour="lively">2. Launch Lively orb</button>
+          <button type="button" data-tour="doc">3. Extract PDF invoice</button>
+          <button type="button" data-tour="perm">4. Toggle online permissions</button>
+          <button type="button" data-tour="clone">5. Try Voice Clone UX</button>
+        </div>
+      </div>
+
+      <div class="insp-card">
+        <div class="insp-head">
+          <span class="eyebrow">Live Event Log</span>
+          <button type="button" class="clear-log-btn" id="clearLogBtn">Clear</button>
+        </div>
+        <div class="event-log" id="eventLog"></div>
+      </div>
+
+      <div class="insp-card compact">
+        <div class="insp-note">
+          Simulated responses — nothing leaves your browser.
+          <a href="index.html#install">Download the real Android APK →</a>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script src="demo.js"></script>
+</body>
+</html>

@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Dristi — Sarvam AI With Real Access to Android</title>
+  <meta
+    name="description"
+    content="Dristi is an Android assistant that talks, listens, sees and acts — alarms, reminders, notes, documents, translation and more, in Indian languages. Bring your own Sarvam key; no backend."
+  />
+  <meta property="og:title" content="Dristi — Sarvam AI With Real Access to Android" />
+  <meta
+    property="og:description"
+    content="Talk to your phone in Indian languages — it answers, sees what you show it, and does things on your device."
+  />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#000000" />
+  <link rel="icon" type="image/png" href="assets/dristi-logo-dark.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+  <div class="cursor-aura" id="cursorAura" aria-hidden="true"></div>
+  <div class="ambient-glow" aria-hidden="true"></div>
+  <div class="grid-backdrop" aria-hidden="true"></div>
+
+  <!-- Navigation -->
+  <header class="nav-wrap">
+    <nav class="nav" aria-label="Primary">
+      <a class="nav-brand" href="#top">
+        <img
+          src="assets/dristi-logo-dark.png"
+          data-logo-dark="assets/dristi-logo-dark.png"
+          data-logo-light="assets/dristi-logo-light.png"
+          alt="Dristi logo"
+          class="brand-logo"
+        />
+        <span>Dristi</span>
+      </a>
+
+      <div class="nav-links" id="navLinks">
+        <a href="demo.html" class="nav-demo-link"><span class="nav-demo-dot" aria-hidden="true"></span>Live Demo</a>
+        <a href="#videos">Videos</a>
+        <a href="#screens">Screens</a>
+        <a href="#features">Features</a>
+        <a href="#languages">Languages</a>
+        <a href="#install">Download</a>
+        <a
+          class="nav-links-gh"
+          href="https://github.com/pheww190/dristi"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GitHub ↗
+        </a>
+      </div>
+
+      <div class="nav-actions">
+        <button
+          class="icon-btn"
+          id="themeToggle"
+          type="button"
+          aria-label="Toggle color theme"
+          title="Toggle dark / light theme"
+        >
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z"></path>
+          </svg>
+        </button>
+        <a
+          class="btn btn-sm btn-primary nav-gh"
+          href="https://github.com/pheww190/dristi"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GitHub
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 17 17 7M7 7h10v10"></path>
+          </svg>
+        </a>
+        <button class="icon-btn nav-menu-btn" id="menuToggle" type="button" aria-label="Toggle navigation menu" aria-expanded="false">
+          <svg class="icon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16"></path>
+          </svg>
+          <svg class="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18"></path>
+          </svg>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero-band">
+      <canvas id="hero3dCanvas" class="hero3d-canvas" aria-hidden="true"></canvas>
+      <div class="hero container">
+        <div class="hero-copy reveal">
+          <div class="status-pill">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span>Android · Indian languages · bring your own key</span>
+          </div>
+
+          <h1 class="hero-title">
+            Talk to your phone.
+            <span class="text-gradient">It listens, sees and acts.</span>
+          </h1>
+
+          <p class="hero-subtitle">
+            Dristi is an Android assistant that <strong>speaks and understands Indian languages</strong>,
+            <strong>looks at what you show it</strong>, and does real things on your device — alarms, reminders,
+            notes, messages, documents, translation.
+          </p>
+
+          <div class="hero-ctas">
+            <a class="btn btn-primary btn-lg btn-magnetic" href="demo.html">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M8 5v14l11-7z"></path>
+              </svg>
+              Try Live Demo
+            </a>
+            <a class="btn btn-secondary btn-lg btn-magnetic" href="#install">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"></path>
+              </svg>
+              Download APK
+            </a>
+          </div>
+
+          <div class="hero-proof">
+            <div class="proof-item">
+              <strong data-count="69" data-suffix=" Tools">69 Tools</strong>
+              <span>On your device</span>
+            </div>
+            <div class="proof-item">
+              <strong data-count="23" data-suffix=" Langs">23 Langs</strong>
+              <span>Voice &amp; documents</span>
+            </div>
+            <div class="proof-item">
+              <strong data-count="0" data-suffix=" Servers">0 Servers</strong>
+              <span>Your key, your phone</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hero video deck: one clip at a time, the rest peek behind -->
+        <div class="hero-stage reveal" data-delay="100">
+          <div class="device-glow" aria-hidden="true"></div>
+          <div class="card-swap video-deck" id="videoDeck" aria-label="Dristi demo videos">
+            <figure class="swap-card video-swap" data-slot="0">
+              <video src="videos/InShot_20261229_212317984.mp4" playsinline preload="auto"></video>
+            </figure>
+            <figure class="swap-card video-swap" data-slot="1">
+              <video src="videos/InShot_20261229_225742705.mp4" playsinline preload="metadata"></video>
+            </figure>
+            <figure class="swap-card video-swap" data-slot="2">
+              <video src="videos/InShot_20261229_231125455.mp4" playsinline preload="metadata"></video>
+            </figure>
+          </div>
+          <button type="button" class="video-deck-play" id="videoDeckPlay" hidden>▶ Tap to play</button>
+          <div class="deck-controls">
+            <button type="button" class="deck-btn" id="videoDeckPrev" aria-label="Previous video">←</button>
+            <span class="deck-status" id="videoDeckStatus">1 / 3</span>
+            <button type="button" class="deck-btn" id="videoDeckNext" aria-label="Next video">→</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Latest videos — home always shows the newest clips (videos.json) -->
+    <section id="videos" class="section-band">
+      <div class="container">
+        <div class="section-head-split reveal">
+          <div>
+            <span class="eyebrow">Latest videos</span>
+            <h2>Fresh from the phone.</h2>
+          </div>
+          <p>
+            Newest first, straight from our posts on X. New clips land here the moment they are added.
+          </p>
+        </div>
+
+        <div class="video-rail" id="videoRail" aria-live="polite"></div>
+
+        <div class="video-follow reveal">
+          <span class="video-follow-label">Follow the build on X</span>
+          <div class="video-follow-links" id="videoFollowLinks"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Screens -->
+    <section id="screens" class="section-band">
+      <div class="container">
+        <div class="section-head-split reveal">
+          <div>
+            <span class="eyebrow">Screens</span>
+            <h2>Real captures from the app.</h2>
+          </div>
+          <p>
+            Filter by what you want to see, or tap any screenshot to open it full-size.
+          </p>
+        </div>
+
+        <div class="filter-bar reveal" role="tablist" aria-label="Filter app screenshots">
+          <button class="filter-chip active" type="button" data-filter="all">All (13)</button>
+          <button class="filter-chip" type="button" data-filter="voice">Live Voice</button>
+          <button class="filter-chip" type="button" data-filter="tools">Tool Calls</button>
+          <button class="filter-chip" type="button" data-filter="chat">Chat &amp; Reasoning</button>
+          <button class="filter-chip" type="button" data-filter="permissions">Permissions</button>
+        </div>
+
+        <div class="focus-grid" id="focusGrid">
+          <!-- Populated from script.js with all 13 cropped screenshots -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Web Demo -->
+    <section class="demo-band container">
+      <div class="demo-showcase tilt-card spotlight reveal">
+        <div class="demo-showcase-copy">
+          <span class="eyebrow">Interactive Demo · Runs in your browser</span>
+          <h2>Try Dristi right now — no install, no API key.</h2>
+          <p>
+            A clickable, locally simulated Android build of Dristi: chat with tool traces, a live voice orb with
+            camera / screen / photo, documents, notes and reminders, and the permission gate.
+          </p>
+          <div class="demo-feature-chips">
+            <span>Chat + tool traces</span>
+            <span>Lively voice orb</span>
+            <span>Camera / Screen / Photo</span>
+            <span>Document AI</span>
+            <span>Voice cloning</span>
+          </div>
+          <div class="demo-showcase-actions">
+            <a class="btn btn-primary btn-lg btn-magnetic" href="demo.html">
+              Open Interactive Demo
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14m-6-6 6 6-6 6"></path>
+              </svg>
+            </a>
+            <a class="btn btn-secondary btn-lg btn-magnetic" href="demo.html#lively">
+              Try Lively Orb
+            </a>
+          </div>
+        </div>
+
+        <div class="demo-phone-mini" aria-hidden="true">
+          <div class="demo-phone-notch"></div>
+          <div class="demo-phone-header">
+            <span>Dristi · Live Preview</span>
+            <span class="pill" id="miniScenarioLang">hi-IN</span>
+          </div>
+          <div class="demo-mini-chat" id="demoMiniChat"></div>
+          <div class="demo-phone-orb-bar">
+            <div class="mini-eq"><span></span><span></span><span></span><span></span><span></span></div>
+            <span id="miniOrbStatus">Ready</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section id="features" class="section-band">
+      <div class="container">
+        <div class="section-head-split reveal">
+          <div>
+            <span class="eyebrow">What it can do</span>
+            <h2>Talk, look, and get things done.</h2>
+          </div>
+          <p>
+            Everything happens on your phone with your own Sarvam API key — no account, no server of ours.
+          </p>
+        </div>
+
+        <div class="phase-f-grid">
+          <article class="phase-f-card tilt-card spotlight reveal">
+            <div class="phase-f-meta">
+              <div class="phase-f-icon">
+                <svg viewBox="0 0 24 24">
+                  <path class="draw-path" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/>
+                  <circle class="draw-path" cx="12" cy="12" r="3"/>
+                </svg>
+              </div>
+              <span class="phase-f-opt">Live</span>
+            </div>
+            <span class="phase-f-tag">Camera · Screen · Photo</span>
+            <h3>It sees what you show it</h3>
+            <p>
+              Point the camera, share your screen, or pick a photo — ask about what's there, read text aloud,
+              or translate it.
+            </p>
+          </article>
+
+          <article class="phase-f-card tilt-card spotlight reveal" data-delay="50">
+            <div class="phase-f-meta">
+              <div class="phase-f-icon">
+                <svg viewBox="0 0 24 24">
+                  <path class="draw-path" d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/>
+                  <path class="draw-path" d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/>
+                </svg>
+              </div>
+              <span class="phase-f-opt">Voice</span>
+            </div>
+            <span class="phase-f-tag">Hands-free conversation</span>
+            <h3>Talk naturally, in your language</h3>
+            <p>
+              Continuous voice chat in Indian languages — interrupt it mid-sentence, lock a language, and pick
+              the voice that suits you.
+            </p>
+          </article>
+
+          <article class="phase-f-card tilt-card spotlight reveal" data-delay="100">
+            <div class="phase-f-meta">
+              <div class="phase-f-icon">
+                <svg viewBox="0 0 24 24">
+                  <path class="draw-path" d="M12 8v4l3 2"/>
+                  <circle class="draw-path" cx="12" cy="12" r="9"/>
+                </svg>
+              </div>
+              <span class="phase-f-opt">On device</span>
+            </div>
+            <span class="phase-f-tag">Alarms · Reminders · Notes</span>
+            <h3>It actually does things</h3>
+            <p>
+              Set alarms and timers, reminders and notes, calendar events, Do Not Disturb, volume, torch,
+              notifications, messages and contacts — with your permission, one switch at a time.
+            </p>
+          </article>
+
+          <article class="phase-f-card tilt-card spotlight reveal" data-delay="150">
+            <div class="phase-f-meta">
+              <div class="phase-f-icon">
+                <svg viewBox="0 0 24 24">
+                  <path class="draw-path" d="M4 4h16v16H4z"/>
+                  <path class="draw-path" d="M8 9h8M8 13h8M8 17h5"/>
+                </svg>
+              </div>
+              <span class="phase-f-opt">Documents</span>
+            </div>
+            <span class="phase-f-tag">PDF · Images</span>
+            <h3>Read your documents</h3>
+            <p>
+              Attach a PDF or a photo of a page — Dristi reads it, pulls out the fields you ask for, and can
+              translate the whole document.
+            </p>
+          </article>
+
+          <article class="phase-f-card tilt-card spotlight reveal" data-delay="50">
+            <div class="phase-f-meta">
+              <div class="phase-f-icon">
+                <svg viewBox="0 0 24 24">
+                  <path class="draw-path" d="M4 7h9M4 12h9M4 17h5"/>
+                  <path class="draw-path" d="M15 15l5-5-2-2-5 5v2z"/>
+                </svg>
+              </div>
+              <span class="phase-f-opt">Translate</span>
+            </div>
+            <span class="phase-f-tag">Text · Notes · Documents</span>
+            <h3>Translate anything</h3>
+            <p>
+              Translate a message, a note, or a whole document between Indian languages and English — in your
+              own words or a formal tone.
+            </p>
+          </article>
+
+          <article class="phase-f-card tilt-card spotlight reveal" data-delay="100">
+            <div class="phase-f-meta">
+              <div class="phase-f-icon">
+                <svg viewBox="0 0 24 24">
+                  <path class="draw-path" d="M4 5h16v12H4z"/>
+                  <path class="draw-path" d="M8 21h8M12 17v4"/>
+                </svg>
+              </div>
+              <span class="phase-f-opt">Chat</span>
+            </div>
+            <span class="phase-f-tag">Pick a model · Attachments</span>
+            <h3>Choose the model per chat</h3>
+            <p>
+              Pick a model for each chat, attach files and images with a preview, and see every step — the
+              thinking and each tool call with its result.
+            </p>
+          </article>
+
+          <article class="phase-f-card tilt-card spotlight reveal" data-delay="150">
+            <div class="phase-f-meta">
+              <div class="phase-f-icon">
+                <svg viewBox="0 0 24 24">
+                  <path class="draw-path" d="M4 6h16v10H4z"/>
+                  <path class="draw-path" d="M9 10l3 2-3 2z"/>
+                </svg>
+              </div>
+              <span class="phase-f-opt">Media</span>
+            </div>
+            <span class="phase-f-tag">Dubbing · Voice clone</span>
+            <h3>Dub a video, or speak in your own voice</h3>
+            <p>
+              Share a video or voice note to dub it into another language, and clone your voice to use for
+              spoken replies.
+            </p>
+          </article>
+
+          <article class="phase-f-card tilt-card spotlight reveal" data-delay="50">
+            <div class="phase-f-meta">
+              <div class="phase-f-icon">
+                <svg viewBox="0 0 24 24">
+                  <path class="draw-path" d="M12 3l8 4v6c0 5-3.5 7.5-8 8-4.5-.5-8-3-8-8V7l8-4z"/>
+                  <path class="draw-path" d="M9 12l2 2 4-4"/>
+                </svg>
+              </div>
+              <span class="phase-f-opt">Private</span>
+            </div>
+            <span class="phase-f-tag">Your key · Your phone</span>
+            <h3>You stay in control</h3>
+            <p>
+              Your Sarvam key is stored encrypted on the phone, nothing goes through a server of ours, and every
+              tool is a switch you can turn off.
+            </p>
+          </article>
+
+          <article class="phase-f-card tilt-card spotlight reveal" data-delay="100">
+            <div class="phase-f-meta">
+              <div class="phase-f-icon">
+                <svg viewBox="0 0 24 24">
+                  <path class="draw-path" d="M12 8v4l3 2"/>
+                  <circle class="draw-path" cx="12" cy="12" r="9"/>
+                </svg>
+              </div>
+              <span class="phase-f-opt">Routines</span>
+            </div>
+            <span class="phase-f-tag">Scheduled · Offline</span>
+            <h3>Runs on its own</h3>
+            <p>
+              Schedule a task — daily, weekly, or one time — and it runs without you. Some actions even work
+              with no internet at all.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Languages -->
+    <section id="languages" class="section container">
+      <div class="section-head-split reveal">
+        <div>
+          <span class="eyebrow">All Indian languages</span>
+          <h2>Speak naturally. Switch scripts anytime.</h2>
+        </div>
+        <p>
+          Dristi follows the language you speak — and lets you show the reply in native script or in English
+          letters.
+        </p>
+      </div>
+
+      <div class="lang-layout reveal">
+        <div class="lang-grid" id="langGrid" role="group" aria-label="Supported Indian languages">
+          <button class="lang-pill active" type="button" data-demo="0"><strong>हिन्दी</strong><span>hi-IN</span></button>
+          <button class="lang-pill" type="button" data-demo="1"><strong>ಕನ್ನಡ</strong><span>kn-IN</span></button>
+          <button class="lang-pill" type="button" data-demo="2"><strong>తెలుగు</strong><span>te-IN</span></button>
+          <button class="lang-pill" type="button" data-demo="3"><strong>தமிழ்</strong><span>ta-IN</span></button>
+          <button class="lang-pill" type="button" data-demo="4"><strong>বাংলা</strong><span>bn-IN</span></button>
+          <button class="lang-pill" type="button" data-demo="5"><strong>English</strong><span>en-IN</span></button>
+          <button class="lang-pill" type="button" data-demo="6"><strong>मराठी</strong><span>mr-IN</span></button>
+          <button class="lang-pill" type="button" data-demo="7"><strong>ગુજરાતી</strong><span>gu-IN</span></button>
+          <button class="lang-pill" type="button" data-demo="8"><strong>മലയാളം</strong><span>ml-IN</span></button>
+          <button class="lang-pill" type="button" data-demo="9"><strong>ਪੰਜਾਬੀ</strong><span>pa-IN</span></button>
+          <button class="lang-pill" type="button" data-demo="10"><strong>ଓଡ଼ିଆ</strong><span>od-IN</span></button>
+        </div>
+
+        <div class="lang-preview-card spotlight" id="langPreviewCard">
+          <div class="lp-head">
+            <span class="lp-tag" id="lpTag">hi-IN · Auto-detected</span>
+            <button type="button" class="mode-toggle" id="lpModeToggle">Native</button>
+          </div>
+          <p class="lp-user" id="lpUser">“कल सुबह सात बजे का अलार्म लगा दो”</p>
+          <code class="lp-tool" id="lpTool">set_alarm({ hour: 7, minute: 0 }) → Allowed</code>
+          <p class="lp-reply" id="lpReply">जी, मैंने कल सुबह 7:00 बजे का अलार्म लगा दिया है।</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Install -->
+    <section id="install" class="section-band">
+      <div class="container">
+        <div class="install-card spotlight reveal">
+          <div class="install-copy">
+            <span class="eyebrow">Download</span>
+            <h2>Get Dristi on your Android phone.</h2>
+            <p>
+              Android 10+. Install the APK, paste your Sarvam API key in Settings, and start talking.
+            </p>
+            <div class="install-actions">
+              <a
+                class="btn btn-primary btn-lg btn-magnetic"
+                href="https://github.com/pheww190/dristi/raw/main/android/buildcache/apk5.3.apk"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Download APK
+              </a>
+              <a class="btn btn-secondary btn-lg btn-magnetic" href="demo.html">Open Web Demo</a>
+            </div>
+            <p class="install-note">
+              With adb: <code>adb install -r apk5.3.apk</code> — or install it on an emulator. Play Protect may
+              block a browser download; the README has the one-line way past it.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer-band">
+    <div class="footer container">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <img
+            src="assets/dristi-logo-dark.png"
+            data-logo-dark="assets/dristi-logo-dark.png"
+            data-logo-light="assets/dristi-logo-light.png"
+            alt="Dristi"
+            class="brand-logo"
+          />
+          <div>
+            <strong>Dristi</strong>
+            <p>No account. No server of ours. No analytics. Your key talks to Sarvam directly.</p>
+          </div>
+        </div>
+        <div class="footer-links">
+          <a href="https://github.com/pheww190/dristi" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+          <a href="https://docs.sarvam.ai" target="_blank" rel="noopener noreferrer">Sarvam AI Docs</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>Built with Kotlin, Jetpack Compose &amp; Sarvam AI.</span>
+        <span>Open-source preview · Privacy first</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Full-size Lightbox Modal -->
+  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Screenshot preview">
+    <button class="lightbox-close" id="lightboxClose" type="button" aria-label="Close preview">✕</button>
+    <figure class="lightbox-figure">
+      <img id="lightboxImg" src="" alt="" />
+      <figcaption>
+        <strong id="lightboxTitle"></strong>
+        <span id="lightboxSub"></span>
+      </figcaption>
+    </figure>
+    <div class="lightbox-controls">
+      <button class="lightbox-nav" id="lightboxPrev" type="button" aria-label="Previous screenshot">‹</button>
+      <em class="lightbox-count" id="lightboxCount"></em>
+      <button class="lightbox-nav" id="lightboxNext" type="button" aria-label="Next screenshot">›</button>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+  <script type="module" src="hero3d.js"></script>
+</body>
+</html>

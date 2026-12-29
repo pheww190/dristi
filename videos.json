@@ -1,0 +1,62 @@
+{
+  "_note": "Newest first. Add an entry to show it on the home page's Latest videos rail. type=file → an mp4 you upload under website/ (src + optional poster). type=x → an X post URL (renders with the official X embed).",
+  "videos": [
+    {
+      "type": "file",
+      "src": "videos/InShot_20261229_212317984.mp4",
+      "title": "Dristi demo · clip 1",
+      "date": "2026-12-29"
+    },
+    {
+      "type": "file",
+      "src": "videos/InShot_20261229_225742705.mp4",
+      "title": "Dristi demo · clip 2",
+      "date": "2026-12-29"
+    },
+    {
+      "type": "file",
+      "src": "videos/InShot_20261229_231125455.mp4",
+      "title": "Dristi demo · clip 3",
+      "date": "2026-12-29"
+    },
+    {
+      "type": "x",
+      "url": "https://x.com/systemhacked143/status/2137612149614862703",
+      "author": "@systemhacked143",
+      "date": "2026-12-29"
+    },
+    {
+      "type": "x",
+      "url": "https://x.com/systemhacked143/status/2137605635542020113",
+      "author": "@systemhacked143",
+      "date": "2026-12-29"
+    },
+    {
+      "type": "x",
+      "url": "https://x.com/systemhacked143/status/2137604612148641906",
+      "author": "@systemhacked143",
+      "date": "2026-12-29"
+    },
+    {
+      "type": "file",
+      "src": "assets/dristi-launch.mp4",
+      "poster": "assets/dristi-launch-poster.jpg",
+      "title": "Dristi launch film · 22 s · 60 fps",
+      "date": "2026-12-28"
+    }
+  ],
+  "accounts": [
+    {
+      "handle": "@systemhacked143",
+      "url": "https://x.com/systemhacked143"
+    },
+    {
+      "handle": "@anandk2534",
+      "url": "https://x.com/anandk2534"
+    },
+    {
+      "handle": "@jordantdvl",
+      "url": "https://x.com/jordantdvl"
+    }
+  ]
+}
