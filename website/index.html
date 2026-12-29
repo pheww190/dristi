@@ -6,12 +6,12 @@
   <title>Dristi — Sarvam AI With Real Access to Android</title>
   <meta
     name="description"
-    content="Dristi connects Sarvam AI models directly to Android — live voice commands, productive reminders, automatic & offline tasks, Document AI, and interactive help in all Indian languages. BYOK, zero backend."
+    content="Dristi is an Android assistant that talks, listens, sees and acts — alarms, reminders, notes, documents, translation and more, in Indian languages. Bring your own Sarvam key; no backend."
   />
   <meta property="og:title" content="Dristi — Sarvam AI With Real Access to Android" />
   <meta
     property="og:description"
-    content="Live voice commands, productive reminders, automatic tasks, and interactive help in all Indian languages — powered directly by Sarvam AI on your phone."
+    content="Talk to your phone in Indian languages — it answers, sees what you show it, and does things on your device."
   />
   <meta property="og:type" content="website" />
   <meta name="theme-color" content="#000000" />
@@ -46,12 +46,10 @@
 
       <div class="nav-links" id="navLinks">
         <a href="demo.html" class="nav-demo-link"><span class="nav-demo-dot" aria-hidden="true"></span>Live Demo</a>
-        <a href="#film">Launch Film</a>
-        <a href="#phase-f">v5.3 Suite</a>
-        <a href="#pillars">Features</a>
+        <a href="#videos">Videos</a>
+        <a href="#screens">Screens</a>
+        <a href="#features">Features</a>
         <a href="#languages">Languages</a>
-        <a href="archive.html">Screens ↗</a>
-        <a href="#architecture">Architecture</a>
         <a href="#install">Download</a>
         <a
           class="nav-links-gh"
@@ -103,24 +101,25 @@
   </header>
 
   <main id="top">
-    <!-- Hero: Three.js 3D Neural Core + clean balanced split -->
+    <!-- Hero -->
     <section class="hero-band">
       <canvas id="hero3dCanvas" class="hero3d-canvas" aria-hidden="true"></canvas>
       <div class="hero hero-solo container">
         <div class="hero-copy reveal">
           <div class="status-pill">
             <span class="pulse-dot" aria-hidden="true"></span>
-            <span>Sarvam AI × Android · v5.3 BYOK</span>
+            <span>Android · Indian languages · bring your own key</span>
           </div>
 
           <h1 class="hero-title">
-            Sarvam models with
-            <span class="text-gradient">real access to Android.</span>
+            Talk to your phone.
+            <span class="text-gradient">It listens, sees and acts.</span>
           </h1>
 
           <p class="hero-subtitle">
-            Control your phone with <strong>live voice &amp; vision</strong>, set <strong>productive reminders</strong>,
-            run <strong>automatic tasks</strong>, translate &amp; dub media — in all Indian languages.
+            Dristi is an Android assistant that <strong>speaks and understands Indian languages</strong>,
+            <strong>looks at what you show it</strong>, and does real things on your device — alarms, reminders,
+            notes, messages, documents, translation.
           </p>
 
           <div class="hero-ctas">
@@ -141,24 +140,22 @@
           <div class="hero-proof">
             <div class="proof-item">
               <strong data-count="69" data-suffix=" Tools">69 Tools</strong>
-              <span>Device &amp; AI</span>
+              <span>On your device</span>
             </div>
             <div class="proof-item">
               <strong data-count="23" data-suffix=" Langs">23 Langs</strong>
-              <span>Voice &amp; Docs</span>
+              <span>Voice &amp; documents</span>
             </div>
             <div class="proof-item">
               <strong data-count="0" data-suffix=" Servers">0 Servers</strong>
-              <span>Local BYOK</span>
+              <span>Your key, your phone</span>
             </div>
           </div>
         </div>
-
-
       </div>
     </section>
 
-    <!-- Latest videos · home always shows the newest clips (videos.json) -->
+    <!-- Latest videos — home always shows the newest clips (videos.json) -->
     <section id="videos" class="section-band">
       <div class="container">
         <div class="section-head-split reveal">
@@ -167,7 +164,7 @@
             <h2>Fresh from the phone.</h2>
           </div>
           <p>
-            Newest first, straight from our X posts. New clips land here the moment they are added.
+            Newest first, straight from our posts on X. New clips land here the moment they are added.
           </p>
         </div>
 
@@ -180,23 +177,49 @@
       </div>
     </section>
 
-    <!-- Interactive Web App Demo Spotlight -->
+    <!-- Screens -->
+    <section id="screens" class="section-band">
+      <div class="container">
+        <div class="section-head-split reveal">
+          <div>
+            <span class="eyebrow">Screens</span>
+            <h2>Real captures from the app.</h2>
+          </div>
+          <p>
+            Filter by what you want to see, or tap any screenshot to open it full-size.
+          </p>
+        </div>
+
+        <div class="filter-bar reveal" role="tablist" aria-label="Filter app screenshots">
+          <button class="filter-chip active" type="button" data-filter="all">All (13)</button>
+          <button class="filter-chip" type="button" data-filter="voice">Live Voice</button>
+          <button class="filter-chip" type="button" data-filter="tools">Tool Calls</button>
+          <button class="filter-chip" type="button" data-filter="chat">Chat &amp; Reasoning</button>
+          <button class="filter-chip" type="button" data-filter="permissions">Permissions</button>
+        </div>
+
+        <div class="focus-grid" id="focusGrid">
+          <!-- Populated from script.js with all 13 cropped screenshots -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Web Demo -->
     <section class="demo-band container">
       <div class="demo-showcase tilt-card spotlight reveal">
         <div class="demo-showcase-copy">
-          <span class="eyebrow">Interactive App Demo · Runs in Browser</span>
-          <h2>Test Dristi right now — no install, no API key.</h2>
+          <span class="eyebrow">Interactive Demo · Runs in your browser</span>
+          <h2>Try Dristi right now — no install, no API key.</h2>
           <p>
-            Explore a clickable, locally simulated Android build of Dristi with streaming chat &amp; tool traces,
-            a live reactive voice orb with Vision tabs, Document AI, Notes &amp; Reminders, and the two-layer
-            permission gate.
+            A clickable, locally simulated Android build of Dristi: chat with tool traces, a live voice orb with
+            camera / screen / photo, documents, notes and reminders, and the permission gate.
           </p>
           <div class="demo-feature-chips">
-            <span>Chat + JSON Traces</span>
-            <span>Lively Voice Orb</span>
+            <span>Chat + tool traces</span>
+            <span>Lively voice orb</span>
             <span>Camera / Screen / Photo</span>
             <span>Document AI</span>
-            <span>Voice Clone UX</span>
+            <span>Voice cloning</span>
           </div>
           <div class="demo-showcase-actions">
             <a class="btn btn-primary btn-lg btn-magnetic" href="demo.html">
@@ -220,23 +243,22 @@
           <div class="demo-mini-chat" id="demoMiniChat"></div>
           <div class="demo-phone-orb-bar">
             <div class="mini-eq"><span></span><span></span><span></span><span></span><span></span></div>
-            <span id="miniOrbStatus">Prism router ready · 36 ms</span>
+            <span id="miniOrbStatus">Ready</span>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- New in v5.3 · Phase F Suite (animated line-art SVG + papercraft tilt) -->
-    <section id="phase-f" class="section-band">
+    <!-- Features -->
+    <section id="features" class="section-band">
       <div class="container">
         <div class="section-head-split reveal">
           <div>
-            <span class="eyebrow">New in v5.3 · Phase F Suite</span>
-            <h2>Vision, translation, dubbing, voice cloning &amp; deep work.</h2>
+            <span class="eyebrow">What it can do</span>
+            <h2>Talk, look, and get things done.</h2>
           </div>
           <p>
-            Every online Sarvam service is cleanly sandboxed behind opt-in <strong>Services</strong> permissions
-            (default OFF) and excluded from offline background tasks.
+            Everything happens on your phone with your own Sarvam API key — no account, no server of ours.
           </p>
         </div>
 
@@ -249,54 +271,17 @@
                   <circle class="draw-path" cx="12" cy="12" r="3"/>
                 </svg>
               </div>
-              <span class="phase-f-opt">Lively</span>
+              <span class="phase-f-opt">Live</span>
             </div>
-            <span class="phase-f-tag">Vision · Camera / Screen / Photo</span>
-            <h3>See what you see</h3>
+            <span class="phase-f-tag">Camera · Screen · Photo</span>
+            <h3>It sees what you show it</h3>
             <p>
-              Point the camera, share your screen continuously across apps, or snap a photo — powered by
-              <code>gemma4</code> fast vision and <code>glm5.3-flash</code> deep analysis.
+              Point the camera, share your screen, or pick a photo — ask about what's there, read text aloud,
+              or translate it.
             </p>
           </article>
 
           <article class="phase-f-card tilt-card spotlight reveal" data-delay="50">
-            <div class="phase-f-meta">
-              <div class="phase-f-icon">
-                <svg viewBox="0 0 24 24">
-                  <path class="draw-path" d="M12 2L4 7l8 5 8-5-8-5z"/>
-                  <path class="draw-path" d="M4 17l8 5 8-5"/>
-                  <path class="draw-path" d="M4 12l8 5 8-5"/>
-                </svg>
-              </div>
-              <span class="phase-f-opt">Default ON</span>
-            </div>
-            <span class="phase-f-tag">Prism Router + Dictate</span>
-            <h3>Faster turns &amp; one-shot mic</h3>
-            <p>
-              Smart tool-schema routing cuts latency and cost automatically, paired with direct
-              <code>saaras:v4</code> dictation right inside the chat composer.
-            </p>
-          </article>
-
-          <article class="phase-f-card tilt-card spotlight reveal" data-delay="100">
-            <div class="phase-f-meta">
-              <div class="phase-f-icon">
-                <svg viewBox="0 0 24 24">
-                  <path class="draw-path" d="M5 8l6 6M4 14l6-6 2-3M2 5h12M7 2h1"/>
-                  <path class="draw-path" d="M22 22l-5-10-5 10M14 18h6"/>
-                </svg>
-              </div>
-              <span class="phase-f-opt">Opt-in OFF</span>
-            </div>
-            <span class="phase-f-tag">Mayura &amp; Sarvam-Translate</span>
-            <h3>Native + romanized scripts</h3>
-            <p>
-              Translate notes, messages, and full PDF/DOCX documents across 23 Indian languages with
-              dual-script display text inside Lively.
-            </p>
-          </article>
-
-          <article class="phase-f-card tilt-card spotlight reveal">
             <div class="phase-f-meta">
               <div class="phase-f-icon">
                 <svg viewBox="0 0 24 24">
@@ -304,31 +289,13 @@
                   <path class="draw-path" d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/>
                 </svg>
               </div>
-              <span class="phase-f-opt">v5.3 UX</span>
+              <span class="phase-f-opt">Voice</span>
             </div>
-            <span class="phase-f-tag">Instant Voice Clone</span>
-            <h3>Speak in your own voice</h3>
+            <span class="phase-f-tag">Hands-free conversation</span>
+            <h3>Talk naturally, in your language</h3>
             <p>
-              Guided 5–15s recording with live timer, mic-level meter, local silence validation,
-              auto-stop safety, and clean human-readable Sarvam errors.
-            </p>
-          </article>
-
-          <article class="phase-f-card tilt-card spotlight reveal" data-delay="50">
-            <div class="phase-f-meta">
-              <div class="phase-f-icon">
-                <svg viewBox="0 0 24 24">
-                  <rect class="draw-path" x="2" y="4" width="20" height="16" rx="2"/>
-                  <path class="draw-path" d="M10 9l5 3-5 3V9z"/>
-                </svg>
-              </div>
-              <span class="phase-f-opt">Opt-in OFF</span>
-            </div>
-            <span class="phase-f-tag">Content Studio Dubbing</span>
-            <h3>Share video → dubbed audio</h3>
-            <p>
-              Receive audio or video straight from any app via Android <code>ACTION_SEND</code>, track
-              dubbing exports per language, and keep media ready locally.
+              Continuous voice chat in Indian languages — interrupt it mid-sentence, lock a language, and pick
+              the voice that suits you.
             </p>
           </article>
 
@@ -336,16 +303,17 @@
             <div class="phase-f-meta">
               <div class="phase-f-icon">
                 <svg viewBox="0 0 24 24">
-                  <path class="draw-path" d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.8.7A2 2 0 0 1 22 16.9z"/>
+                  <path class="draw-path" d="M12 8v4l3 2"/>
+                  <circle class="draw-path" cx="12" cy="12" r="9"/>
                 </svg>
               </div>
-              <span class="phase-f-opt">Opt-in OFF</span>
+              <span class="phase-f-opt">On device</span>
             </div>
-            <span class="phase-f-tag">Voice Agents &amp; Cowork</span>
-            <h3>Outbound calls &amp; deep work</h3>
+            <span class="phase-f-tag">Alarms · Reminders · Notes</span>
+            <h3>It actually does things</h3>
             <p>
-              Trigger configurable Sarvam outbound calls (<code>CallMeTool</code>) and background managed-agent
-              research tasks (<code>DeepResearchTool</code>).
+              Set alarms and timers, reminders and notes, calendar events, Do Not Disturb, volume, torch,
+              notifications, messages and contacts — with your permission, one switch at a time.
             </p>
           </article>
 
@@ -353,169 +321,123 @@
             <div class="phase-f-meta">
               <div class="phase-f-icon">
                 <svg viewBox="0 0 24 24">
+                  <path class="draw-path" d="M4 4h16v16H4z"/>
+                  <path class="draw-path" d="M8 9h8M8 13h8M8 17h5"/>
+                </svg>
+              </div>
+              <span class="phase-f-opt">Documents</span>
+            </div>
+            <span class="phase-f-tag">PDF · Images</span>
+            <h3>Read your documents</h3>
+            <p>
+              Attach a PDF or a photo of a page — Dristi reads it, pulls out the fields you ask for, and can
+              translate the whole document.
+            </p>
+          </article>
+
+          <article class="phase-f-card tilt-card spotlight reveal" data-delay="50">
+            <div class="phase-f-meta">
+              <div class="phase-f-icon">
+                <svg viewBox="0 0 24 24">
+                  <path class="draw-path" d="M4 7h9M4 12h9M4 17h5"/>
+                  <path class="draw-path" d="M15 15l5-5-2-2-5 5v2z"/>
+                </svg>
+              </div>
+              <span class="phase-f-opt">Translate</span>
+            </div>
+            <span class="phase-f-tag">Text · Notes · Documents</span>
+            <h3>Translate anything</h3>
+            <p>
+              Translate a message, a note, or a whole document between Indian languages and English — in your
+              own words or a formal tone.
+            </p>
+          </article>
+
+          <article class="phase-f-card tilt-card spotlight reveal" data-delay="100">
+            <div class="phase-f-meta">
+              <div class="phase-f-icon">
+                <svg viewBox="0 0 24 24">
                   <path class="draw-path" d="M4 5h16v12H4z"/>
                   <path class="draw-path" d="M8 21h8M12 17v4"/>
                 </svg>
               </div>
-              <span class="phase-f-opt">v5.3</span>
+              <span class="phase-f-opt">Chat</span>
             </div>
-            <span class="phase-f-tag">Model selector · Attachments</span>
-            <h3>Pick the model per chat</h3>
+            <span class="phase-f-tag">Pick a model · Attachments</span>
+            <h3>Choose the model per chat</h3>
             <p>
-              Choose Sarvam 105B or a Token Factory model for each chat (the list is fetched live). Attachments
-              open in a Markdown / text / image preview, and images route to a vision model — or to
-              <strong>Sarvam Document AI</strong> when its toggle is on.
+              Pick a model for each chat, attach files and images with a preview, and see every step — the
+              thinking and each tool call with its result.
             </p>
           </article>
-        </div>
-      </div>
-    </section>
 
-    <!-- 22-Second Remastered Launch Film -->
-    <section id="film" class="section film-section">
-      <div class="container film-grid reveal">
-        <div class="film-copy">
-          <span class="eyebrow">Launch Film · 22 s · 60 fps</span>
-          <h2>Watch Dristi turn voice into action.</h2>
-          <p>
-            A crisp 22-second walkthrough remastered at <strong>60 fps</strong> with smooth motion-interpolated
-            transitions, Indian-English voiceover, and custom sound design.
-          </p>
-
-          <ul class="film-highlights">
-            <li>
-              <span class="film-dot" aria-hidden="true"></span>
-              <span><strong>Live Voice</strong> — real-time Lively sessions in native Indian languages</span>
-            </li>
-            <li>
-              <span class="film-dot" aria-hidden="true"></span>
-              <span><strong>Real Android Tools</strong> — alarms, SMS &amp; routines with inspectable traces</span>
-            </li>
-            <li>
-              <span class="film-dot" aria-hidden="true"></span>
-              <span><strong>Private BYOK</strong> — runs straight on your phone with zero backend</span>
-            </li>
-          </ul>
-
-          <div class="film-actions">
-            <button type="button" class="btn btn-primary btn-lg" id="filmPlayBtn">
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M8 5v14l11-7z"></path>
-              </svg>
-              Play with sound
-            </button>
-            <a class="btn btn-secondary btn-lg" href="archive.html">Browse screens</a>
-          </div>
-        </div>
-
-        <div class="film-player-wrap">
-          <div class="film-glow" aria-hidden="true"></div>
-          <div class="film-frame" id="filmFrame">
-            <video
-              id="launchVideo"
-              src="assets/dristi-launch.mp4"
-              poster="assets/dristi-launch-poster.jpg"
-              playsinline
-              preload="metadata"
-              controls
-              aria-label="Dristi 22-second launch showcase video"
-            ></video>
-            <button type="button" class="film-overlay-play" id="filmOverlayPlay" aria-label="Play launch video with sound">
-              <span class="film-play-circle">
-                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <path d="M8 5v14l11-7z"></path>
+          <article class="phase-f-card tilt-card spotlight reveal" data-delay="150">
+            <div class="phase-f-meta">
+              <div class="phase-f-icon">
+                <svg viewBox="0 0 24 24">
+                  <path class="draw-path" d="M4 6h16v10H4z"/>
+                  <path class="draw-path" d="M9 10l3 2-3 2z"/>
                 </svg>
-              </span>
-              <span class="film-overlay-label">0:22 · 60 fps · Sound on</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 3 Core Pillars -->
-    <section id="pillars" class="section-band">
-      <div class="container">
-        <div class="section-head-split reveal">
-          <div>
-            <span class="eyebrow">Core Pillars</span>
-            <h2>An assistant that listens, remembers, and operates your phone.</h2>
-          </div>
-          <p>
-            Built natively in Kotlin and Jetpack Compose so Sarvam's models integrate safely with Android
-            hardware, intents, scheduling, documents, and notifications.
-          </p>
-        </div>
-
-        <div class="pillars-grid">
-          <article class="pillar-card spotlight reveal">
-            <div class="pillar-top">
-              <span class="card-index">01</span>
-              <span class="mini-tag">Android Access</span>
+              </div>
+              <span class="phase-f-opt">Media</span>
             </div>
-            <h3>Real Android control</h3>
+            <span class="phase-f-tag">Dubbing · Voice clone</span>
+            <h3>Dub a video, or speak in your own voice</h3>
             <p>
-              Give <code>sarvam-105b</code> permission-gated access to alarms, timers, Do Not Disturb,
-              volume, notifications, contacts, call logs, SMS, and system settings.
+              Share a video or voice note to dub it into another language, and clone your voice to use for
+              spoken replies.
             </p>
-            <div class="mini-ui">
-              <div class="mini-row"><span>Alarms &amp; timers</span><span class="mini-switch on"></span></div>
-              <div class="mini-row"><span>Do Not Disturb</span><span class="mini-switch on"></span></div>
-              <div class="mini-row"><span>Send SMS</span><span class="mini-switch off"></span></div>
-            </div>
           </article>
 
-          <article class="pillar-card spotlight reveal" data-delay="60">
-            <div class="pillar-top">
-              <span class="card-index">02</span>
-              <span class="mini-tag">Live Voice</span>
+          <article class="phase-f-card tilt-card spotlight reveal" data-delay="50">
+            <div class="phase-f-meta">
+              <div class="phase-f-icon">
+                <svg viewBox="0 0 24 24">
+                  <path class="draw-path" d="M12 3l8 4v6c0 5-3.5 7.5-8 8-4.5-.5-8-3-8-8V7l8-4z"/>
+                  <path class="draw-path" d="M9 12l2 2 4-4"/>
+                </svg>
+              </div>
+              <span class="phase-f-opt">Private</span>
             </div>
-            <h3>Hands-free voice commands</h3>
+            <span class="phase-f-tag">Your key · Your phone</span>
+            <h3>You stay in control</h3>
             <p>
-              Talk continuously with <code>saaras:v4</code> realtime STT, VAD turn detection,
-              <code>sarvam-105b-conversations</code>, and <code>bulbul:v4-flash</code> / <code>v3</code> TTS —
-              with barge-in and cached previews.
+              Your Sarvam key is stored encrypted on the phone, nothing goes through a server of ours, and every
+              tool is a switch you can turn off.
             </p>
-            <div class="mini-ui mini-ui-voice">
-              <div class="mini-wave" aria-hidden="true">
-                <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
-              </div>
-              <div class="mini-voice-meta">
-                <span>VAD active</span>
-                <span>Native / EN text</span>
-              </div>
-            </div>
           </article>
 
-          <article class="pillar-card spotlight reveal" data-delay="120">
-            <div class="pillar-top">
-              <span class="card-index">03</span>
-              <span class="mini-tag">Productivity</span>
+          <article class="phase-f-card tilt-card spotlight reveal" data-delay="100">
+            <div class="phase-f-meta">
+              <div class="phase-f-icon">
+                <svg viewBox="0 0 24 24">
+                  <path class="draw-path" d="M12 8v4l3 2"/>
+                  <circle class="draw-path" cx="12" cy="12" r="9"/>
+                </svg>
+              </div>
+              <span class="phase-f-opt">Routines</span>
             </div>
-            <h3>Reminders, tasks &amp; help</h3>
+            <span class="phase-f-tag">Scheduled · Offline</span>
+            <h3>Runs on its own</h3>
             <p>
-              Schedule recurring routines with <code>WorkManager</code> that survive reboots, run
-              offline-safe tools without internet, parse documents via Document AI, and get spoken help.
+              Schedule a task — daily, weekly, or one time — and it runs without you. Some actions even work
+              with no internet at all.
             </p>
-            <div class="mini-ui">
-              <div class="mini-task"><span class="task-dot"></span><span>07:00 · Morning summary &amp; unmute</span></div>
-              <div class="mini-task"><span class="task-dot"></span><span>22:30 · Enable DND (offline)</span></div>
-            </div>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- All Indian Languages + Interactive Dual-Script Preview -->
+    <!-- Languages -->
     <section id="languages" class="section container">
       <div class="section-head-split reveal">
         <div>
-          <span class="eyebrow">All Indian Languages</span>
+          <span class="eyebrow">All Indian languages</span>
           <h2>Speak naturally. Switch scripts anytime.</h2>
         </div>
         <p>
-          Auto-detect spoken Indian languages with <code>saaras:v4</code>, reply with
-          <code>bulbul:v4-flash</code> / <code>v3</code>, and process <strong>23 languages</strong> in Document AI.
+          Dristi follows the language you speak — and lets you show the reply in native script or in English
+          letters.
         </p>
       </div>
 
@@ -546,236 +468,7 @@
       </div>
     </section>
 
-    <!-- Full Capabilities Bento Grid -->
-    <section class="section container">
-      <div class="section-head-split reveal">
-        <div>
-          <span class="eyebrow">Full Stack on Device</span>
-          <h2>Everything an AI phone agent needs — minus the backend.</h2>
-        </div>
-        <p>Every screen, database, permission check, and audio pipeline runs straight on Android.</p>
-      </div>
-
-      <div class="bento-grid">
-        <article class="bento-card bento-span-2 spotlight reveal">
-          <div class="bento-badge">Live Voice &amp; Lively</div>
-          <h3>Continuous voice &amp; camera-ready help</h3>
-          <p>
-            Real-time audio with AEC-backed barge-in, switchable <code>bulbul:v4-flash</code> and
-            <code>bulbul:v3</code> models, pace/pitch/loudness controls, Room-cached voice previews,
-            and back-camera preview support.
-          </p>
-          <div class="chip-row">
-            <span class="chip">saaras:v4</span>
-            <span class="chip">bulbul:v4-flash</span>
-            <span class="chip">bulbul:v3</span>
-            <span class="chip">Room cache</span>
-          </div>
-        </article>
-
-        <article class="bento-card spotlight reveal" data-delay="50">
-          <div class="bento-badge">Document AI</div>
-          <h3>Parse, Extract, Classify &amp; Split</h3>
-          <p>
-            Full Sarvam <code>/doc-ai/v1</code> pipeline across 23 languages: Markdown/HTML/JSON parsing,
-            preset extract schemas, classification, bundle splitting, camera scan &amp; Ask in Chat.
-          </p>
-        </article>
-
-        <article class="bento-card spotlight reveal">
-          <div class="bento-badge">Scheduled &amp; Offline</div>
-          <h3>Routines that run on their own</h3>
-          <p>
-            One-time, daily, weekly, or interval tasks stored in Room with boot recovery and an offline
-            tool allowlist.
-          </p>
-        </article>
-
-        <article class="bento-card spotlight reveal" data-delay="50">
-          <div class="bento-badge">Thinking Traces</div>
-          <h3>Full transparency per turn</h3>
-          <p>
-            Expand reasoning blocks above replies and inspect every tool call's JSON arguments,
-            result, status, and execution time in ms.
-          </p>
-        </article>
-
-        <article class="bento-card spotlight reveal" data-delay="100">
-          <div class="bento-badge">Dual-Script Output</div>
-          <h3>Voice native. Text your way.</h3>
-          <p>
-            Keep STT and spoken audio in your spoken language while toggling screen text between
-            native script and English transliteration.
-          </p>
-        </article>
-
-        <article class="bento-card bento-span-2 spotlight reveal">
-          <div class="bento-badge">BYOK Privacy</div>
-          <h3>Two-layer permissions &amp; Keystore-encrypted key</h3>
-          <p>
-            Your Sarvam key is encrypted with <code>AndroidKeyStore</code> AES-256-GCM, backups are disabled,
-            cleartext HTTP is blocked, and logs redact secrets. Every sensitive tool checks both Android OS
-            grants and Dristi's switches.
-          </p>
-          <div class="chip-row">
-            <span class="chip">AES-256-GCM</span>
-            <span class="chip">allowBackup=false</span>
-            <span class="chip">0 Analytics</span>
-          </div>
-        </article>
-
-        <article class="bento-card spotlight reveal" data-delay="50">
-          <div class="bento-badge">One-Shot Dictation</div>
-          <h3>Flexible mic input in Chat</h3>
-          <p>
-            Switch between on-device Android dictation, Google Speech, or Sarvam <code>saaras:v4</code>
-            inside the chat composer.
-          </p>
-        </article>
-      </div>
-    </section>
-
-    <!-- How It Works -->
-    <section id="how-it-works" class="section-band">
-      <div class="container">
-        <div class="section-head-split reveal">
-          <div>
-            <span class="eyebrow">How It Works</span>
-            <h2>Five steps from spoken command to device action.</h2>
-          </div>
-          <p>Tap any step to inspect what runs on Android and what talks directly to Sarvam AI.</p>
-        </div>
-
-        <div class="flow-layout reveal">
-          <div class="flow-steps" role="tablist" aria-label="How Dristi works steps">
-            <button class="flow-step active" type="button" role="tab" aria-selected="true" data-step="0">
-              <span class="step-num">01</span>
-              <span>
-                <strong>Speak or type in any Indian language</strong>
-                <small>Continuous AudioRecord, dictation, or text</small>
-              </span>
-            </button>
-            <button class="flow-step" type="button" role="tab" aria-selected="false" data-step="1">
-              <span class="step-num">02</span>
-              <span>
-                <strong>Auto-detect &amp; transcribe live</strong>
-                <small>Saaras v4 WebSocket with VAD endpointing</small>
-              </span>
-            </button>
-            <button class="flow-step" type="button" role="tab" aria-selected="false" data-step="2">
-              <span class="step-num">03</span>
-              <span>
-                <strong>Reason &amp; plan with context</strong>
-                <small>Sarvam 105B with full Room history</small>
-              </span>
-            </button>
-            <button class="flow-step" type="button" role="tab" aria-selected="false" data-step="3">
-              <span class="step-num">04</span>
-              <span>
-                <strong>Verify consent &amp; run Android tool</strong>
-                <small>OS grant + tool switch + confirmation</small>
-              </span>
-            </button>
-            <button class="flow-step" type="button" role="tab" aria-selected="false" data-step="4">
-              <span class="step-num">05</span>
-              <span>
-                <strong>Speak back, schedule &amp; save</strong>
-                <small>Bulbul TTS, WorkManager &amp; Room sync</small>
-              </span>
-            </button>
-          </div>
-
-          <div class="flow-panel spotlight" id="flowPanel" role="tabpanel">
-            <div class="flow-panel-tag" id="flowTag">Step 01 · Input Layer</div>
-            <h3 id="flowTitle">Speak naturally — continuous or one-shot</h3>
-            <p id="flowDesc">
-              Tap the mic for continuous live voice sessions captured via native AudioRecord
-              (16 kHz mono PCM16, 20 ms chunks) with optional Acoustic Echo Cancellation, use one-shot dictation
-              inside the chat composer, or type in any script.
-            </p>
-            <div class="flow-code-box">
-              <code id="flowCode">AudioRecord (VOICE_RECOGNITION / AEC) → 640 B PCM16 chunks @ 20 ms</code>
-            </div>
-            <div class="flow-progress-dots" id="flowDots" aria-hidden="true">
-              <span class="active"></span><span></span><span></span><span></span><span></span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Zero-Backend Architecture -->
-    <section id="architecture" class="section container">
-      <div class="section-head-split reveal">
-        <div>
-          <span class="eyebrow">Architecture</span>
-          <h2>No Python. No Node. No middleman server.</h2>
-        </div>
-        <p>
-          Single-module native Kotlin + Jetpack Compose talking straight to Sarvam AI over encrypted
-          HTTPS and WebSockets with your own key.
-        </p>
-      </div>
-
-      <div class="arch-card reveal">
-        <div class="arch-col">
-          <div class="arch-col-label">Your Android Phone</div>
-          <div class="arch-node">
-            <strong>Jetpack Compose UI</strong>
-            <span>Chat · Lively · Permissions · Tasks · Documents · Settings</span>
-          </div>
-          <div class="arch-node">
-            <strong>Voice &amp; Tool Engine</strong>
-            <span>VoiceSessionManager · ToolRegistry · ConfirmationCoordinator</span>
-          </div>
-          <div class="arch-node">
-            <strong>On-Device Vault &amp; DB</strong>
-            <span>Room (Chat, Tasks, Docs, Previews) · Keystore AES-256</span>
-          </div>
-          <div class="arch-node">
-            <strong>Native Android Hardware</strong>
-            <span>AudioRecord · AudioTrack · WorkManager · 12+ Tool APIs</span>
-          </div>
-        </div>
-
-        <div class="arch-bridge" aria-hidden="true">
-          <svg class="arch-svg-bridge" viewBox="0 0 92 140">
-            <path class="arch-svg-track" d="M46 4 L46 136" />
-            <path class="arch-svg-pulse" d="M46 4 L46 136" />
-            <path class="arch-svg-track" d="M22 24 C22 70, 70 70, 70 116" />
-            <path class="arch-svg-pulse rev" d="M22 24 C22 70, 70 70, 70 116" />
-            <path class="arch-svg-track" d="M70 24 C70 70, 22 70, 22 116" />
-            <path class="arch-svg-pulse" d="M70 24 C70 70, 22 70, 22 116" />
-          </svg>
-          <div class="arch-pill">
-            <span class="pulse-dot"></span>
-            Direct TLS / WSS · BYOK
-          </div>
-        </div>
-
-        <div class="arch-col">
-          <div class="arch-col-label">Sarvam AI Direct Endpoints</div>
-          <div class="arch-node">
-            <strong>Saaras v4 Realtime STT</strong>
-            <code>wss://api.sarvam.ai/speech-to-text-realtime/ws</code>
-          </div>
-          <div class="arch-node">
-            <strong>Sarvam 105B / Conversations</strong>
-            <code>POST https://api.sarvam.ai/v2/chat/completions</code>
-          </div>
-          <div class="arch-node">
-            <strong>Bulbul v4 Flash / v3 TTS</strong>
-            <code>wss://api.sarvam.ai/text-to-speech/ws</code>
-          </div>
-          <div class="arch-node">
-            <strong>Document AI (/doc-ai/v1)</strong>
-            <code>parse · extract · classify · split (23 languages)</code>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Install / Download -->
+    <!-- Install -->
     <section id="install" class="section-band">
       <div class="container">
         <div class="install-card spotlight reveal">
@@ -783,8 +476,8 @@
             <span class="eyebrow">Try the Test APK</span>
             <h2>Run Dristi on your Android phone in minutes.</h2>
             <p>
-              Early preview debug build for Android 10 or newer. Download the APK straight from GitHub, paste your
-              Sarvam API key, enable only the permissions you trust, and start speaking.
+              Early preview build for Android 10 or newer. Download the APK, paste your Sarvam API key, enable
+              only the permissions you trust, and start talking.
             </p>
             <div class="install-actions">
               <a
@@ -793,27 +486,22 @@
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Download APK (apk5.3)
+                Download APK
               </a>
-              <a
-                class="btn btn-secondary btn-lg btn-magnetic"
-                href="demo.html"
-              >
-                Open Web Demo
-              </a>
+              <a class="btn btn-secondary btn-lg btn-magnetic" href="demo.html">Open Web Demo</a>
             </div>
             <p class="install-note">
-              Build from source: clone <code>pheww190/dristi</code>, checkout <code>finaldestination</code>,
-              and run <code>./gradlew :app:assembleDebug</code> inside <code>android/</code>.
+              Best with <code>adb install</code>, or on an emulator. Google Play Protect may block a
+              browser download — the README explains the way past it.
             </p>
           </div>
 
           <ol class="install-steps">
-            <li><span>1</span><p>Download the APK (Android 10+) and allow install from your browser or file manager.</p></li>
+            <li><span>1</span><p>Download the APK (Android 10+) and install it.</p></li>
             <li><span>2</span><p>Open <strong>Settings → Profile → API key</strong> and paste your Sarvam AI key.</p></li>
-            <li><span>3</span><p>Open <strong>Permissions</strong> and enable only the Android tools you trust.</p></li>
-            <li><span>4</span><p>Pick your voice model, speaker, and barge-in mode in <strong>Lively</strong>.</p></li>
-            <li><span>5</span><p>Use live voice commands, reminders, offline routines, or Document AI.</p></li>
+            <li><span>3</span><p>Open <strong>Permissions</strong> and enable only the tools you trust.</p></li>
+            <li><span>4</span><p>Pick your voice and language in <strong>Lively</strong>.</p></li>
+            <li><span>5</span><p>Start talking — or attach a document and ask.</p></li>
           </ol>
         </div>
       </div>
@@ -839,20 +527,12 @@
         </div>
         <div class="footer-links">
           <a href="https://github.com/pheww190/dristi" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
-          <a href="https://github.com/pheww190/dristi/tree/finaldestination" target="_blank" rel="noopener noreferrer">finaldestination</a>
           <a href="https://docs.sarvam.ai" target="_blank" rel="noopener noreferrer">Sarvam AI Docs</a>
         </div>
       </div>
       <div class="footer-bottom">
         <span>Built with Kotlin, Jetpack Compose &amp; Sarvam AI.</span>
-        <span>Open-source preview (v5.3) · Privacy first</span>
-      </div>
-      <div class="motion-credits">
-        Motion stack inspired by
-        <span>mrdoob/three.js</span>
-        <span>JDhruv14/line-art-animation</span>
-        <span>xikhar/papercraft</span>
-        <span>doorlessai/explainer-video</span>
+        <span>Open-source preview · Privacy first</span>
       </div>
     </div>
   </footer>
