@@ -239,6 +239,8 @@ fun DristiNavHost(
                 onAttachDocumentById = viewModel::attachDocumentById,
                 onDeleteChatDocument = viewModel::deleteChatDocument,
                 onClearAttachedDocument = viewModel::clearAttachedDocument,
+                onSetAttachmentRouteMode = viewModel::setAttachmentRouteMode,
+                onParseAttachedWithDocumentAi = viewModel::parseAttachedWithDocumentAi,
                 onSelectSttEngine = viewModel::selectSttEngine,
                 onSetDictating = viewModel::setDictating,
                 onDictationResult = viewModel::onDictationResult,

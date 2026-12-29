@@ -34,6 +34,12 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 
 class OpenAiChatService(
     private val settingsProvider: suspend () -> ApiSettings,
@@ -112,7 +118,9 @@ class OpenAiChatService(
             (schema["function"] as? JsonObject)?.get("name")
                 ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
         }.toSet()
-        val workingMessages = buildRequest(history = history, model = model).messages.toMutableList()
+        val builtRequest = buildRequestWithImages(history = history, model = model)
+        val workingMessages = builtRequest.request.messages.toMutableList()
+        val imageDataUrlsByIndex = builtRequest.imageDataUrlsByIndex.toMutableMap()
         if (requestSystemPromptProvider != null) {
             val dynamicPrompt = runCatching { requestSystemPromptProvider.invoke(history, attachedToolNames) }
                 .getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
@@ -121,6 +129,9 @@ class OpenAiChatService(
                     workingMessages[0] = ChatCompletionMessage(role = "system", content = dynamicPrompt)
                 } else {
                     workingMessages.add(0, ChatCompletionMessage(role = "system", content = dynamicPrompt))
+                    val shifted = imageDataUrlsByIndex.entries.associate { (k, v) -> (k + 1) to v }
+                    imageDataUrlsByIndex.clear()
+                    imageDataUrlsByIndex.putAll(shifted)
                 }
             }
         }
@@ -136,7 +147,13 @@ class OpenAiChatService(
                 tools = tools,
             )
 
-            val transportResult = executeTransport(endpoint, apiKey, model, requestPayload)
+            val transportResult = executeTransport(
+                endpoint = endpoint,
+                apiKey = apiKey,
+                model = model,
+                payload = requestPayload,
+                imageDataUrlsByIndex = imageDataUrlsByIndex,
+            )
             val rawBody = when (transportResult) {
                 is TransportResult.Ok -> transportResult.rawBody
                 is TransportResult.Error -> {
@@ -282,6 +299,7 @@ class OpenAiChatService(
         apiKey: String,
         model: String,
         payload: ChatCompletionRequest,
+        imageDataUrlsByIndex: Map<Int, List<String>> = emptyMap(),
     ): TransportResult {
         val custom = completionTransport
         if (custom != null) {
@@ -292,7 +310,11 @@ class OpenAiChatService(
                 contentType(ContentType.Application.Json)
                 header(HttpHeaders.Accept, ContentType.Application.Json.toString())
                 header(HttpHeaders.Authorization, "Bearer $apiKey")
-                setBody(payload)
+                if (imageDataUrlsByIndex.isNotEmpty()) {
+                    setBody(encodeMultimodalRequestJson(payload, imageDataUrlsByIndex, json))
+                } else {
+                    setBody(payload)
+                }
             }
             val requestId = response.headers["x-request-id"] ?: response.headers["request-id"]
             val retryAfter = response.headers[HttpHeaders.RetryAfter]?.trim()?.toIntOrNull()
@@ -348,7 +370,13 @@ class OpenAiChatService(
         return executor(toolName, parsedArgs)
     }
 
-    internal fun buildRequest(history: List<ChatMessage>, model: String): ChatCompletionRequest {
+    internal data class BuiltRequest(
+        val request: ChatCompletionRequest,
+        val imageDataUrlsByIndex: Map<Int, List<String>>,
+    )
+
+    internal fun buildRequestWithImages(history: List<ChatMessage>, model: String): BuiltRequest {
+        val imageDataUrlsByIndex = mutableMapOf<Int, List<String>>()
         val messages = buildList {
             val activePrompt = systemPromptProvider?.invoke() ?: systemPrompt
             activePrompt?.trim()?.takeIf { it.isNotEmpty() }?.let { prompt ->
@@ -357,6 +385,10 @@ class OpenAiChatService(
             history
                 .filter { it.status != MessageStatus.ERROR && it.text.isNotBlank() && it.role != Role.TOOL }
                 .forEach { msg ->
+                    val idx = size
+                    if (msg.role == Role.USER && msg.imageDataUrls.isNotEmpty()) {
+                        imageDataUrlsByIndex[idx] = msg.imageDataUrls
+                    }
                     add(
                         ChatCompletionMessage(
                             role = when (msg.role) {
@@ -370,13 +402,19 @@ class OpenAiChatService(
                 }
         }
         val schemas = if (includeTools) toolSchemasProvider().takeIf { it.isNotEmpty() } else null
-        return ChatCompletionRequest(
-            model = model,
-            messages = messages,
-            stream = false,
-            tools = schemas,
+        return BuiltRequest(
+            request = ChatCompletionRequest(
+                model = model,
+                messages = messages,
+                stream = false,
+                tools = schemas,
+            ),
+            imageDataUrlsByIndex = imageDataUrlsByIndex,
         )
     }
+
+    internal fun buildRequest(history: List<ChatMessage>, model: String): ChatCompletionRequest =
+        buildRequestWithImages(history = history, model = model).request
 
     internal fun parseSuccess(rawBody: String): ChatEvent {
         return try {
@@ -402,6 +440,72 @@ class OpenAiChatService(
         internal val defaultJson = Json {
             ignoreUnknownKeys = true
             explicitNulls = false
+        }
+
+        /**
+         * Encodes a chat completion request with OpenAI-compatible `image_url` content parts
+         * for messages carrying local image data URLs. Keeps [ChatCompletionMessage.content]
+         * as a plain string everywhere else.
+         */
+        internal fun encodeMultimodalRequestJson(
+            payload: ChatCompletionRequest,
+            imageDataUrlsByIndex: Map<Int, List<String>>,
+            codec: Json = defaultJson,
+        ): String {
+            val base = codec.encodeToJsonElement(ChatCompletionRequest.serializer(), payload).jsonObject
+            val rawMessages = base["messages"]?.jsonArray ?: return base.toString()
+            val updatedMessages = buildJsonArray {
+                rawMessages.forEachIndexed { idx, elem ->
+                    val urls = imageDataUrlsByIndex[idx]
+                    val msgObj = elem.jsonObject
+                    if (urls.isNullOrEmpty()) {
+                        add(msgObj)
+                    } else {
+                        val text = msgObj["content"]?.let {
+                            (it as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        }.orEmpty()
+                        val parts = buildJsonArray {
+                            if (text.isNotBlank()) {
+                                add(
+                                    buildJsonObject {
+                                        put("type", "text")
+                                        put("text", text)
+                                    },
+                                )
+                            }
+                            urls.forEach { url ->
+                                add(
+                                    buildJsonObject {
+                                        put("type", "image_url")
+                                        put(
+                                            "image_url",
+                                            buildJsonObject { put("url", url) },
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        add(
+                            buildJsonObject {
+                                msgObj.forEach { (k, v) ->
+                                    if (k != "content") put(k, v)
+                                }
+                                put("content", parts)
+                            },
+                        )
+                    }
+                }
+            }
+            val result = buildJsonObject {
+                base.forEach { (k, v) ->
+                    if (k != "messages") put(k, v)
+                }
+                put("messages", updatedMessages)
+                if (ChatModelCatalog.needsLowReasoningEffortForVision(payload.model) && "reasoning_effort" !in base) {
+                    put("reasoning_effort", "low")
+                }
+            }
+            return result.toString()
         }
 
         internal data class ExtractedReasoning(

@@ -19,6 +19,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import com.dristi.app.data.chat.AttachmentRouteDecision
+import com.dristi.app.data.chat.AttachmentRouteMode
 import com.dristi.app.data.chat.ChatMessage
 import com.dristi.app.data.chat.ChatModelCatalog
 import com.dristi.app.data.chat.ChatModelOption
@@ -167,6 +170,8 @@ fun ChatScreen(
     onAttachDocumentById: (String) -> Unit = {},
     onDeleteChatDocument: (String) -> Unit = {},
     onClearAttachedDocument: () -> Unit = {},
+    onSetAttachmentRouteMode: (AttachmentRouteMode) -> Unit = {},
+    onParseAttachedWithDocumentAi: () -> Unit = {},
     onSelectSttEngine: (SttEngine) -> Unit = {},
     onSetDictating: (Boolean) -> Unit = {},
     onDictationResult: (String) -> Unit = {},
@@ -530,63 +535,148 @@ fun ChatScreen(
                     }
                     if (uiState.isAttachingDocument || uiState.attachedDocument != null) {
                         val pendingDoc = uiState.attachedDocument
-                        Surface(
-                            shape = RoundedCornerShape(DristiRadii.Pill),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            modifier = if (pendingDoc != null) {
-                                Modifier
-                                    .clip(RoundedCornerShape(DristiRadii.Pill))
-                                    .clickable(role = Role.Button) {
-                                        previewAttachment = MessageAttachment(
-                                            id = pendingDoc.id,
-                                            title = pendingDoc.title,
-                                            mimeType = pendingDoc.mimeType,
-                                            localPath = pendingDoc.localPath,
-                                        )
-                                    }
-                            } else {
-                                Modifier
-                            },
+                        val routeDecision = uiState.activeAttachmentRouteDecision
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Row(
-                                modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                if (uiState.isAttachingDocument) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = stringResource(R.string.documents_status_processing),
-                                        style = MaterialTheme.typography.labelMedium,
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                } else {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_description),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "${stringResource(R.string.documents_attached_prefix)} ${pendingDoc?.title.orEmpty()}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false),
-                                    )
-                                    IconButton(
-                                        onClick = onClearAttachedDocument,
-                                        modifier = Modifier.size(28.dp),
+                                Surface(
+                                    shape = RoundedCornerShape(DristiRadii.Pill),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    modifier = (if (pendingDoc != null) {
+                                        Modifier
+                                            .weight(1f, fill = false)
+                                            .clip(RoundedCornerShape(DristiRadii.Pill))
+                                            .clickable(role = Role.Button) {
+                                                previewAttachment = MessageAttachment(
+                                                    id = pendingDoc.id,
+                                                    title = pendingDoc.title,
+                                                    mimeType = pendingDoc.mimeType,
+                                                    localPath = pendingDoc.localPath,
+                                                )
+                                            }
+                                    } else {
+                                        Modifier
+                                    }),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Close,
-                                            contentDescription = stringResource(R.string.documents_cd_remove_attachment),
-                                            modifier = Modifier.size(16.dp),
+                                        if (uiState.isAttachingDocument) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = stringResource(R.string.documents_status_processing),
+                                                style = MaterialTheme.typography.labelMedium,
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                        } else {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_description),
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "${stringResource(R.string.documents_attached_prefix)} ${pendingDoc?.title.orEmpty()}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            )
+                                            IconButton(
+                                                onClick = onClearAttachedDocument,
+                                                modifier = Modifier.size(28.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Close,
+                                                    contentDescription = stringResource(R.string.documents_cd_remove_attachment),
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (!uiState.isAttachingDocument && pendingDoc != null && routeDecision != null) {
+                                    when (routeDecision) {
+                                        AttachmentRouteDecision.SEND_DIRECT_VISION -> {
+                                            RouteStatusPill(
+                                                label = "Vision",
+                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            )
+                                            RouteActionPill(
+                                                label = "Use Doc AI",
+                                                onClick = onParseAttachedWithDocumentAi,
+                                            )
+                                        }
+                                        AttachmentRouteDecision.PARSE_WITH_DOCUMENT_AI -> {
+                                            RouteStatusPill(
+                                                label = if (!pendingDoc.markdown.isNullOrBlank()) "Doc AI ✓" else "Doc AI",
+                                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            )
+                                        }
+                                        AttachmentRouteDecision.READ_LOCAL_TEXT -> {
+                                            RouteStatusPill(
+                                                label = "Local",
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            RouteActionPill(
+                                                label = "Use Doc AI",
+                                                onClick = onParseAttachedWithDocumentAi,
+                                            )
+                                        }
+                                        AttachmentRouteDecision.NEEDS_VISION_OR_DOC_AI -> Unit
+                                    }
+                                }
+                            }
+
+                            if (
+                                !uiState.isAttachingDocument &&
+                                routeDecision == AttachmentRouteDecision.NEEDS_VISION_OR_DOC_AI
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f),
+                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = "${ChatModelCatalog.shortLabel(uiState.activeModel)} has no vision",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        RouteActionPill(
+                                            label = "Use Doc AI",
+                                            onClick = onParseAttachedWithDocumentAi,
+                                            emphasized = true,
+                                        )
+                                        RouteActionPill(
+                                            label = "Switch model",
+                                            onClick = {
+                                                onRefreshModels()
+                                                showModelSheet = true
+                                            },
                                         )
                                     }
                                 }
@@ -825,6 +915,10 @@ fun ChatScreen(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             AttachDrawerSheetContent(
+                routeMode = uiState.attachmentRouteMode,
+                activeModelSupportsVision = uiState.activeModelSupportsVision,
+                activeModelLabel = ChatModelCatalog.shortLabel(uiState.activeModel),
+                onSelectRouteMode = onSetAttachmentRouteMode,
                 onPickPhotos = {
                     showAttachSheet = false
                     pickPhotoLauncher.launch(
@@ -1017,6 +1111,10 @@ fun ChatScreen(
 
 @Composable
 private fun AttachDrawerSheetContent(
+    routeMode: AttachmentRouteMode,
+    activeModelSupportsVision: Boolean,
+    activeModelLabel: String,
+    onSelectRouteMode: (AttachmentRouteMode) -> Unit,
     onPickPhotos: () -> Unit,
     onTakePhoto: () -> Unit,
     onPickFiles: () -> Unit,
@@ -1035,6 +1133,65 @@ private fun AttachDrawerSheetContent(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Image & file routing",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = if (routeMode == AttachmentRouteMode.DOCUMENT_AI) {
+                        "Always parse with Sarvam Document AI"
+                    } else if (activeModelSupportsVision) {
+                        "$activeModelLabel has Vision — images skip Doc AI"
+                    } else {
+                        "$activeModelLabel has no vision — you'll be asked"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(AttachmentRouteMode.AUTO, AttachmentRouteMode.DOCUMENT_AI).forEach { mode ->
+                    val selected = routeMode == mode ||
+                        (mode == AttachmentRouteMode.AUTO && routeMode == AttachmentRouteMode.DIRECT_VISION)
+                    Surface(
+                        shape = RoundedCornerShape(DristiRadii.Pill),
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        contentColor = if (selected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(DristiRadii.Pill))
+                            .clickable(role = Role.Button) { onSelectRouteMode(mode) },
+                    ) {
+                        Text(
+                            text = mode.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1061,6 +1218,55 @@ private fun AttachDrawerSheetContent(
                 modifier = Modifier.weight(1f),
             )
         }
+    }
+}
+
+@Composable
+private fun RouteStatusPill(
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    Surface(
+        shape = RoundedCornerShape(DristiRadii.Pill),
+        color = containerColor,
+        contentColor = contentColor,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun RouteActionPill(
+    label: String,
+    onClick: () -> Unit,
+    emphasized: Boolean = false,
+) {
+    Surface(
+        shape = RoundedCornerShape(DristiRadii.Pill),
+        color = if (emphasized) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        },
+        contentColor = if (emphasized) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        modifier = Modifier
+            .clip(RoundedCornerShape(DristiRadii.Pill))
+            .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
     }
 }
 
@@ -2045,15 +2251,33 @@ private fun ChatModelPickerSheetContent(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = option.displayName,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = if (isSelected || isDefaultMatch) FontWeight.SemiBold else FontWeight.Medium,
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = option.displayName,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = if (isSelected || isDefaultMatch) FontWeight.SemiBold else FontWeight.Medium,
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (option.supportsVision) {
+                                        Surface(
+                                            shape = RoundedCornerShape(DristiRadii.Pill),
+                                            color = MaterialTheme.colorScheme.secondaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        ) {
+                                            Text(
+                                                text = "Vision",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
+                                            )
+                                        }
+                                    }
+                                }
                                 Text(
                                     text = "${option.id} · ${option.subtitle}",
                                     style = MaterialTheme.typography.labelSmall,

@@ -63,10 +63,61 @@ class DocumentRepository(
         return runParsePipeline(initial)
     }
 
+    /**
+     * Stores an attached file locally in Room without invoking Sarvam Document AI yet.
+     * Used when routing images directly to a vision-capable model, or waiting for the user
+     * to explicitly allow Document AI on a non-vision model.
+     */
+    suspend fun registerLocalDocument(
+        title: String,
+        file: File,
+        mimeType: String,
+        source: DocumentSource,
+        languageOverride: String? = null,
+        outputFormat: String = DocumentParseFormat.MD.wireValue,
+        conversationId: String? = null,
+    ): DocumentEntity {
+        val now = clock()
+        val id = UUID.randomUUID().toString()
+        val language = DocumentAiCatalog.normalizeDocLanguage(
+            languageOverride?.takeIf { it.isNotBlank() } ?: languageProvider(),
+        )
+        val safeFormat = DocumentParseFormat.fromWire(outputFormat).wireValue
+        val entry = DocumentEntity(
+            id = id,
+            title = title.trim().ifBlank { file.name },
+            mimeType = mimeType,
+            source = source.name,
+            localPath = file.absolutePath,
+            languageCode = language,
+            outputFormat = safeFormat,
+            status = DocumentStatus.PENDING.name,
+            markdown = null,
+            conversationId = conversationId?.takeIf { it.isNotBlank() },
+            createdAt = now,
+            updatedAt = now,
+        )
+        dao.upsert(entry)
+        return entry
+    }
+
+    /** Explicitly parses an already-registered local document through Sarvam Document AI. */
+    suspend fun parseWithDocumentAi(
+        id: String,
+        languageOverride: String? = null,
+        outputFormat: String? = null,
+    ): DocumentEntity? = retryParse(
+        id = id,
+        languageOverride = languageOverride,
+        outputFormat = outputFormat,
+        forceDocumentAi = true,
+    )
+
     suspend fun retryParse(
         id: String,
         languageOverride: String? = null,
         outputFormat: String? = null,
+        forceDocumentAi: Boolean = false,
     ): DocumentEntity? {
         val existing = dao.getById(id) ?: return null
         val path = existing.localPath
@@ -89,7 +140,7 @@ class DocumentRepository(
             updatedAt = clock(),
         )
         dao.update(uploading)
-        return runParsePipeline(uploading)
+        return runParsePipeline(uploading, forceDocumentAi = forceDocumentAi)
     }
 
     suspend fun extractFields(
@@ -350,7 +401,10 @@ class DocumentRepository(
         return File(path).takeIf { it.exists() && it.length() > 0L }
     }
 
-    private suspend fun runParsePipeline(entity: DocumentEntity): DocumentEntity {
+    private suspend fun runParsePipeline(
+        entity: DocumentEntity,
+        forceDocumentAi: Boolean = false,
+    ): DocumentEntity {
         val file = entity.localPath?.let(::File) ?: return entity.copy(
             status = DocumentStatus.FAILED.name,
             error = "Missing file path",
@@ -358,12 +412,14 @@ class DocumentRepository(
 
         val lowerTitle = entity.title.lowercase()
         val lowerMime = entity.mimeType.lowercase()
-        val isLocalTextFile = lowerMime.contains("markdown") ||
-            lowerMime == "text/plain" ||
-            lowerTitle.endsWith(".md") ||
-            lowerTitle.endsWith(".markdown") ||
-            lowerTitle.endsWith(".txt") ||
-            lowerTitle.endsWith(".log")
+        val isLocalTextFile = !forceDocumentAi && (
+            lowerMime.contains("markdown") ||
+                lowerMime == "text/plain" ||
+                lowerTitle.endsWith(".md") ||
+                lowerTitle.endsWith(".markdown") ||
+                lowerTitle.endsWith(".txt") ||
+                lowerTitle.endsWith(".log")
+            )
         if (isLocalTextFile) {
             val content = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
             return if (content != null) {

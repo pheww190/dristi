@@ -78,6 +78,8 @@ data class ChatMessage(
     val translatedText: String? = null,
     val translatedLanguage: String? = null,
     val attachment: MessageAttachment? = null,
+    /** Transient base64 `data:image/...;base64,...` URLs sent directly to vision-capable models. */
+    val imageDataUrls: List<String> = emptyList(),
 )
 
 data class Conversation(
