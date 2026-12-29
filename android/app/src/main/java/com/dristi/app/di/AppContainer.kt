@@ -561,6 +561,7 @@ class AppContainer(context: Context) {
     val speakPlaybackController: com.dristi.app.domain.voice.SpeakPlaybackController by lazy {
         com.dristi.app.domain.voice.SpeakPlaybackController(
             onStopAudio = { audioPlayer.stopImmediately() },
+            onStartAudio = { audioPlayer.resetStopFlag() },
         )
     }
 
@@ -618,7 +619,7 @@ class AppContainer(context: Context) {
                     languageLocked = snap.languageLocked,
                     visualSource = visionContextHolder.source.value,
                     attachedToolNames = attachedToolNames,
-                    liveSceneSummary = visionContextHolder.liveSceneSummary.value,
+                    liveSceneSummary = visionContextHolder.freshLiveSceneSummary(),
                 )
             },
             alwaysIncludeVoiceTools = true,
@@ -650,7 +651,7 @@ class AppContainer(context: Context) {
                 )
             },
             visualSourceProvider = { visionContextHolder.source.value },
-            liveSceneProvider = { visionContextHolder.liveSceneSummary.value },
+            liveSceneProvider = { visionContextHolder.freshLiveSceneSummary() },
         )
     }
 

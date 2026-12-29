@@ -438,15 +438,20 @@ object SarvamVoiceConfig {
             "Language mode is AUTO: reply STRICTLY in the language and script of the user's CURRENT utterance ($langName / $spokenLang). Ignore the language of previous turns in the chat history. NEVER mix scripts unless the user explicitly did. If the user explicitly asks to switch languages, call `set_voice_language` and reply in the new language in this SAME turn."
         }
         val sceneNote = liveSceneSummary?.trim()?.takeIf { it.isNotEmpty() }?.let { summary ->
-            "\nLatest passive scene observation (context only — DO NOT narrate unprompted; mention it only when relevant to the user's request): $summary"
+            "\nPassive scene note (hint from an earlier moment ONLY — DO NOT narrate unprompted and NEVER answer from it without calling `see` / `read_text` for a fresh frame): $summary"
         }.orEmpty()
+        val freshFrameRule =
+            "Any question about what you see → call `see` or `read_text` immediately. " +
+                "Never ask the user to confirm, never say 'take a photo', never wait for the words 'read text'. " +
+                "Before answering anything about what is visible now, call `see` / `read_text` for a fresh frame. " +
+                "Never repeat a previous answer."
         val visualSourceRule = when (visualSource) {
             com.dristi.app.domain.vision.VisualSource.CAMERA ->
-                "Active visual source: CAMERA (LIVE camera feed). Every `see(question)` or `read_text()` call captures a fresh frame from the live camera right now. If the user asks about what you see, call `see` or `read_text` FIRST — NEVER ask the user to read or describe what is on the screen. Never call it a 'screenshot of Dristi'. Never claim to see something without calling `see` or `read_text` (or citing the passive scene observation above).$sceneNote"
+                "Active visual source: CAMERA (LIVE camera feed). Every `see(question)` or `read_text()` call captures a fresh frame from the live camera right now. $freshFrameRule NEVER ask the user to read or describe what is on the screen. Never call it a 'screenshot of Dristi'. Never claim to see something without calling `see` or `read_text` in this turn.$sceneNote"
             com.dristi.app.domain.vision.VisualSource.SCREEN ->
-                "Active visual source: SCREEN (live screen share). Every `see(question)` or `read_text()` call captures the current shared screen frame. If the user asks about what is on the screen, call `see` or `read_text` FIRST — NEVER ask the user to read or describe the screen. Never claim to see something without calling `see` or `read_text` (or citing the passive scene observation above).$sceneNote"
+                "Active visual source: SCREEN (live screen share). Every `see(question)` or `read_text()` call captures the current shared screen frame. $freshFrameRule NEVER ask the user to read or describe the screen. Never claim to see something without calling `see` or `read_text` in this turn.$sceneNote"
             com.dristi.app.domain.vision.VisualSource.PHOTO ->
-                "Active visual source: PHOTO (one selected photo). Call `see(question)` or `read_text()` to inspect that photo FIRST — NEVER ask the user to describe it. Never claim to see something without calling `see` or `read_text` in this turn.$sceneNote"
+                "Active visual source: PHOTO (one selected photo). $freshFrameRule NEVER ask the user to describe it. Never claim to see something without calling `see` or `read_text` in this turn.$sceneNote"
             com.dristi.app.domain.vision.VisualSource.NONE ->
                 "Active visual source: NONE. You CANNOT see the camera, screen, or any photo right now. Never claim to see the user or anything around them; tell them to turn on Camera, Screen, or Photo in Lively first."
         }

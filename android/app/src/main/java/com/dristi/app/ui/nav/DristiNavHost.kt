@@ -457,6 +457,7 @@ fun DristiNavHost(
                 onVisionPromptChange = viewModel::onVisionPromptChange,
                 onAskVisionNow = viewModel::submitMessage,
                 onClearVisionError = viewModel::clearVisionError,
+                onClearPhotoUsedNotice = viewModel::clearPhotoUsedNotice,
                 onToggleLivePerception = viewModel::toggleLivePerception,
                 onToggleMicMute = viewModel::toggleMicMute,
                 onToggleSpeakerMute = viewModel::toggleSpeakerMute,
