@@ -22,6 +22,7 @@ data class ChatModelOption(
     val displayName: String,
     val subtitle: String,
     val group: ChatModelProviderGroup,
+    val supportsVision: Boolean = false,
 )
 
 /**
@@ -47,6 +48,7 @@ object ChatModelCatalog {
             displayName = "GLM-5.3 Flash",
             subtitle = "Fast · 1M · Vision & reasoning",
             group = ChatModelProviderGroup.TOKEN_FACTORY,
+            supportsVision = true,
         ),
         ChatModelOption(
             id = "glm5.3",
@@ -59,6 +61,7 @@ object ChatModelCatalog {
             displayName = "Gemma 4 31B",
             subtitle = "Balanced · 256K · Vision",
             group = ChatModelProviderGroup.TOKEN_FACTORY,
+            supportsVision = true,
         ),
         ChatModelOption(
             id = "qwen38-27b",
@@ -101,6 +104,23 @@ object ChatModelCatalog {
         return CURATED_MODELS.firstOrNull { it.id.equals(trimmed, ignoreCase = true) }?.displayName
             ?: trimmed
     }
+
+    /**
+     * Returns true when the given model ID has inbuilt multimodal image/vision support.
+     * Unknown custom/remote models default to false so users are explicitly offered Doc AI
+     * or switching to a known vision model instead of sending broken image payloads.
+     */
+    fun supportsVision(modelId: String): Boolean {
+        val trimmed = modelId.trim()
+        if (trimmed.isEmpty()) return false
+        return CURATED_MODELS.firstOrNull { it.id.equals(trimmed, ignoreCase = true) }
+            ?.supportsVision
+            ?: false
+    }
+
+    /** True for vision models that default to high reasoning_effort unless overridden. */
+    fun needsLowReasoningEffortForVision(modelId: String): Boolean =
+        modelId.trim().equals("glm5.3-flash", ignoreCase = true)
 
     fun mergeOptions(
         defaultModelId: String,
@@ -168,7 +188,7 @@ object ChatModelCatalog {
                 .build()
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext emptyList()
-                val body = response.body?.string().orEmpty()
+                val body = response.body.string()
                 parseModelIds(body)
             }
         }.getOrDefault(emptyList())

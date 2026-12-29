@@ -1,10 +1,16 @@
 package com.dristi.app
 
+import com.dristi.app.data.chat.AttachmentRouteDecision
+import com.dristi.app.data.chat.AttachmentRouteMode
+import com.dristi.app.data.chat.AttachmentRouter
+import com.dristi.app.data.chat.ChatCompletionMessage
+import com.dristi.app.data.chat.ChatCompletionRequest
 import com.dristi.app.data.chat.ChatDatabase
 import com.dristi.app.data.chat.ChatModelCatalog
 import com.dristi.app.data.chat.ChatModelProviderGroup
 import com.dristi.app.data.chat.ConversationVoiceSettingsEntity
 import com.dristi.app.data.chat.MessageAttachment
+import com.dristi.app.data.chat.OpenAiChatService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -45,6 +51,97 @@ class ChatModelAndAttachmentTest {
             """{"object":"list","data":[{"id":"sarvam-105b"},{"id":"glm5.3-flash"},{"id":"sarvam-105b"}]}""",
         )
         assertEquals(listOf("sarvam-105b", "glm5.3-flash"), parsed)
+    }
+
+    @Test
+    fun modelCatalog_visionCapabilityFlags() {
+        assertTrue(ChatModelCatalog.supportsVision("gemma4"))
+        assertTrue(ChatModelCatalog.supportsVision("glm5.3-flash"))
+        assertFalse(ChatModelCatalog.supportsVision("sarvam-105b"))
+        assertFalse(ChatModelCatalog.supportsVision("glm5.3"))
+        assertFalse(ChatModelCatalog.supportsVision("unknown-custom-model"))
+    }
+
+    @Test
+    fun attachmentRouter_routesByVisionAndExplicitDocAiChoice() {
+        // Image + vision model + AUTO -> direct multimodal vision (no Doc AI upload)
+        assertEquals(
+            AttachmentRouteDecision.SEND_DIRECT_VISION,
+            AttachmentRouter.resolve("photo.jpg", "image/jpeg", modelSupportsVision = true),
+        )
+        // Image + vision model + explicit Doc AI mode -> Document AI
+        assertEquals(
+            AttachmentRouteDecision.PARSE_WITH_DOCUMENT_AI,
+            AttachmentRouter.resolve(
+                "photo.jpg",
+                "image/jpeg",
+                modelSupportsVision = true,
+                routeMode = AttachmentRouteMode.DOCUMENT_AI,
+            ),
+        )
+        // Image + vision model + explicit user prompt -> Document AI
+        assertEquals(
+            AttachmentRouteDecision.PARSE_WITH_DOCUMENT_AI,
+            AttachmentRouter.resolve(
+                "receipt.png",
+                "image/png",
+                modelSupportsVision = true,
+                promptText = "Please use doc ai to extract tables",
+            ),
+        )
+        // Image + non-vision model + AUTO -> ask user (Doc AI or switch model)
+        assertEquals(
+            AttachmentRouteDecision.NEEDS_VISION_OR_DOC_AI,
+            AttachmentRouter.resolve("photo.jpg", "image/jpeg", modelSupportsVision = false),
+        )
+        // Image + non-vision model + explicit Doc AI -> Document AI
+        assertEquals(
+            AttachmentRouteDecision.PARSE_WITH_DOCUMENT_AI,
+            AttachmentRouter.resolve(
+                "photo.jpg",
+                "image/jpeg",
+                modelSupportsVision = false,
+                routeMode = AttachmentRouteMode.DOCUMENT_AI,
+            ),
+        )
+        // Markdown local by default, Doc AI if explicitly chosen
+        assertEquals(
+            AttachmentRouteDecision.READ_LOCAL_TEXT,
+            AttachmentRouter.resolve("notes.md", "text/markdown", modelSupportsVision = false),
+        )
+        assertEquals(
+            AttachmentRouteDecision.PARSE_WITH_DOCUMENT_AI,
+            AttachmentRouter.resolve(
+                "notes.md",
+                "text/markdown",
+                modelSupportsVision = false,
+                routeMode = AttachmentRouteMode.DOCUMENT_AI,
+            ),
+        )
+        // PDF always requires Document AI even on a vision model
+        assertEquals(
+            AttachmentRouteDecision.PARSE_WITH_DOCUMENT_AI,
+            AttachmentRouter.resolve("report.pdf", "application/pdf", modelSupportsVision = true),
+        )
+    }
+
+    @Test
+    fun openAiChatService_encodesMultimodalImagePartsAndLowReasoningForGlmFlash() {
+        val request = ChatCompletionRequest(
+            model = "glm5.3-flash",
+            messages = listOf(
+                ChatCompletionMessage(role = "system", content = "Be concise"),
+                ChatCompletionMessage(role = "user", content = "What is this?"),
+            ),
+        )
+        val encoded = OpenAiChatService.encodeMultimodalRequestJson(
+            payload = request,
+            imageDataUrlsByIndex = mapOf(1 to listOf("data:image/jpeg;base64,AAAA")),
+        )
+        assertTrue(encoded.contains("\"type\":\"image_url\""))
+        assertTrue(encoded.contains("data:image/jpeg;base64,AAAA"))
+        assertTrue(encoded.contains("\"type\":\"text\""))
+        assertTrue(encoded.contains("\"reasoning_effort\":\"low\""))
     }
 
     @Test
